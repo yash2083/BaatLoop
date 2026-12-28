@@ -147,6 +147,19 @@ export const httpService: BaatLoopService = {
     await apiRequest(`${V1}/whatsapp/notify-test`, { method: "POST" });
   },
 
+  getVoiceCallCapabilities: () => apiRequest(`${V1}/voice-calls/capabilities`),
+  getCallerPhone: () => apiRequest(`${V1}/voice-calls/phone`),
+  registerCallerPhone: (phone) => apiRequest(`${V1}/voice-calls/phone`, { method: "POST", body: { phone } }),
+  verifyCallerPhone: (input) => apiRequest(`${V1}/voice-calls/phone/verify`, { method: "POST", body: input }),
+  updateMemberCallSettings: (memberId, patch) =>
+    apiRequest(`${V1}/family-members/${memberId}/call-settings`, { method: "PATCH", body: patch }),
+  initiateVoiceCall: (input) => apiRequest(`${V1}/voice-calls`, { method: "POST", body: input }),
+  listVoiceCalls: (circleId) =>
+    apiRequest(`${V1}/voice-calls${circleId ? `?circleId=${encodeURIComponent(circleId)}` : ""}`),
+  getVoiceCall: (callId) => apiRequest(`${V1}/voice-calls/${callId}`),
+  cancelVoiceCall: (callId) => apiRequest(`${V1}/voice-calls/${callId}/cancel`, { method: "POST" }),
+  deleteVoiceCallContent: (callId) => apiRequest(`${V1}/voice-calls/${callId}/content`, { method: "DELETE" }),
+
   listModels: () => apiRequest(`${V1}/dev/models`),
   runModelTest: (modelId, testCaseId, input) =>
     apiRequest(`${V1}/dev/model-evaluations`, {

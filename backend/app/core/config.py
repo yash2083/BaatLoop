@@ -52,6 +52,27 @@ class Settings(BaseSettings):
     credit_reserve_threshold: float = 100.0
     credit_budget: float = 2000.0
 
+    # Sarvam Voice Agents (Samvaad) — AI Family Connect (server-side only).
+    enable_live_calls: bool = False
+    sarvam_voice_api_key: str = ""
+    sarvam_org_id: str = ""
+    sarvam_workspace_id: str = ""
+    sarvam_voice_agent_app_id: str = ""
+    sarvam_voice_agent_app_version: int = 1
+    sarvam_voice_connection_id: str = ""
+    sarvam_agent_phone_number: str = ""
+    sarvam_voice_outbounds_base_url: str = "https://apps.sarvam.ai/api/outbounds/v1"
+    sarvam_voice_analytics_base_url: str = "https://apps.sarvam.ai/api/analytics/v1"
+    sarvam_voice_telephony_provider: str = "vobiz"  # vobiz | rented | plivo | exotel
+    sarvam_exotel_transfer_configured: bool = False
+    sarvam_voice_transfer_enabled: bool = False
+    sarvam_transfer_destination_variable: str = "transfer_destination"
+    sarvam_call_webhook_url: str = ""
+    sarvam_call_webhook_token: str = ""
+    sarvam_call_webhook_secret: str = ""
+    sarvam_max_call_duration_seconds: int = 300
+    sarvam_calls_per_user_per_hour: int = 5
+
     # WhatsApp provider: "twilio" (official Sarvam docs cookbook) or "meta" (Cloud API)
     whatsapp_provider: str = "twilio"
     whatsapp_phone_number_id: str = ""
@@ -98,6 +119,50 @@ class Settings(BaseSettings):
     @property
     def sarvam_configured(self) -> bool:
         return bool(self.sarvam_api_key.strip())
+
+    @property
+    def effective_voice_api_key(self) -> str:
+        return self.sarvam_voice_api_key.strip() or self.sarvam_api_key.strip()
+
+    @property
+    def voice_calls_missing_config(self) -> list[str]:
+        missing: list[str] = []
+        if not self.effective_voice_api_key:
+            missing.append("SARVAM_VOICE_API_KEY (or SARVAM_API_KEY)")
+        if not self.sarvam_org_id.strip():
+            missing.append("SARVAM_ORG_ID")
+        if not self.sarvam_workspace_id.strip():
+            missing.append("SARVAM_WORKSPACE_ID")
+        if not self.sarvam_voice_agent_app_id.strip():
+            missing.append("SARVAM_VOICE_AGENT_APP_ID")
+        if not self.sarvam_voice_connection_id.strip():
+            missing.append("SARVAM_VOICE_CONNECTION_ID")
+        if not self.sarvam_agent_phone_number.strip():
+            missing.append("SARVAM_AGENT_PHONE_NUMBER")
+        return missing
+
+    @property
+    def voice_calls_configured(self) -> bool:
+        return len(self.voice_calls_missing_config) == 0
+
+    @property
+    def voice_transfer_block_reason(self) -> str | None:
+        provider = self.sarvam_voice_telephony_provider.strip().lower()
+        if not self.sarvam_voice_transfer_enabled:
+            return "Call transfer is turned off (set SARVAM_VOICE_TRANSFER_ENABLED=true after configuring call_transfer in Sarvam)."
+        if provider in ("vobiz", "rented", "sarvam"):
+            return None
+        if provider == "plivo":
+            return None
+        if provider == "exotel":
+            if self.sarvam_exotel_transfer_configured:
+                return None
+            return "Exotel requires extra call-transfer applets in your Exotel App. Set SARVAM_EXOTEL_TRANSFER_CONFIGURED=true once verified."
+        return f"Telephony provider '{provider or 'unknown'}' is not confirmed to support call_transfer. Use Vobiz (Rent from Sarvam) or Plivo."
+
+    @property
+    def voice_transfer_supported(self) -> bool:
+        return self.voice_transfer_block_reason is None
 
     @property
     def whatsapp_configured(self) -> bool:

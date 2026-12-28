@@ -17,6 +17,7 @@ from app.models.entities import (
     DailyPrompt,
     FamilyCircle,
     FamilyMember,
+    FamilyMemberCallSettings,
     Message,
     MessageTranscript,
     Profile,
@@ -28,6 +29,7 @@ from app.schemas.api import (
     CircleRenameIn,
     DailyPromptOut,
     FamilyCircleOut,
+    FamilyMemberCallSettingsOut,
     FamilyMemberOut,
     MemberRolePatch,
 )
@@ -37,6 +39,7 @@ from app.services.sarvam.chat import ChatModelProvider, strip_json_fence
 from app.services.sarvam.client import check_credit_reserve, record_job_run
 from app.services.sarvam.decisions import DecisionService
 from app.services.sarvam.managed_agents import ManagedAgentsService
+from app.services.sarvam.voice_agents import mask_phone_e164
 
 router = APIRouter(prefix="/circles", tags=["circles"])
 
@@ -170,8 +173,9 @@ async def list_members(
     await require_circle_member(db, circle_id, user.id)
     rows = (
         await db.execute(
-            select(FamilyMember, Profile)
+            select(FamilyMember, Profile, FamilyMemberCallSettings)
             .join(Profile, Profile.id == FamilyMember.user_id)
+            .outerjoin(FamilyMemberCallSettings, FamilyMemberCallSettings.family_member_id == FamilyMember.id)
             .where(FamilyMember.circle_id == circle_id, FamilyMember.status == "active")
             .order_by(FamilyMember.joined_at.asc())
         )
@@ -179,6 +183,7 @@ async def list_members(
     return [
         FamilyMemberOut(
             id=fm.user_id,
+            member_record_id=fm.id,
             display_name=prof.display_name or "Family member",
             avatar_url=None,
             relationship=fm.relationship,
@@ -186,8 +191,19 @@ async def list_members(
             role=fm.role,  # type: ignore[arg-type]
             last_active_at=fm.last_active_at.isoformat(),
             is_you=fm.user_id == user.id,
+            call_settings=FamilyMemberCallSettingsOut(
+                has_phone=bool(mcs and mcs.phone_e164),
+                phone_masked=mask_phone_e164(mcs.phone_e164) if mcs else None,
+                phone_verified=bool(mcs.phone_verified) if mcs else False,
+                timezone=mcs.timezone if mcs else "Asia/Kolkata",
+                calling_hours_start=mcs.calling_hours_start if mcs else "09:00",
+                calling_hours_end=mcs.calling_hours_end if mcs else "20:00",
+                do_not_call=bool(mcs.do_not_call) if mcs else False,
+                allow_transcript_retention=bool(mcs.allow_transcript_retention) if mcs else False,
+                allow_recording=bool(mcs.allow_recording) if mcs else False,
+            ),
         )
-        for fm, prof in rows
+        for fm, prof, mcs in rows
     ]
 
 

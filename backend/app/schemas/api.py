@@ -51,8 +51,31 @@ class CircleRenameIn(CamelModel):
     name: str = Field(min_length=2, max_length=120)
 
 
+class FamilyMemberCallSettingsOut(CamelModel):
+    has_phone: bool = False
+    phone_masked: str | None = None
+    phone_verified: bool = False
+    timezone: str = "Asia/Kolkata"
+    calling_hours_start: str = "09:00"
+    calling_hours_end: str = "20:00"
+    do_not_call: bool = False
+    allow_transcript_retention: bool = False
+    allow_recording: bool = False
+
+
+class FamilyMemberCallSettingsPatch(CamelModel):
+    phone: str | None = Field(default=None, max_length=32)
+    timezone: str | None = Field(default=None, max_length=64)
+    calling_hours_start: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    calling_hours_end: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    do_not_call: bool | None = None
+    allow_transcript_retention: bool | None = None
+    allow_recording: bool | None = None
+
+
 class FamilyMemberOut(CamelModel):
     id: str
+    member_record_id: str | None = None
     display_name: str
     avatar_url: str | None = None
     relationship: str | None = None
@@ -60,6 +83,7 @@ class FamilyMemberOut(CamelModel):
     role: CircleRole
     last_active_at: str
     is_you: bool
+    call_settings: FamilyMemberCallSettingsOut | None = None
 
 
 class MemberRolePatch(CamelModel):
@@ -300,3 +324,107 @@ class DictateOut(CamelModel):
     polished_text: str
     language_code: str
     model_id: str
+
+
+CallMode = Literal["connect_me", "ai_checkin"]
+VoiceCallStatus = Literal[
+    "preparing",
+    "submitted",
+    "calling",
+    "connected",
+    "transferring",
+    "transferred",
+    "completed",
+    "no_answer",
+    "busy",
+    "failed",
+    "cancelled",
+    "transfer_unsuccessful",
+]
+TransferStatus = Literal[
+    "not_applicable",
+    "not_attempted",
+    "pending_verification",
+    "succeeded",
+    "declined",
+    "failed",
+    "unverified",
+]
+
+
+class VoiceCallCapabilitiesOut(CamelModel):
+    configured: bool
+    live_calls_enabled: bool
+    telephony_provider: str
+    transfer_supported: bool
+    transfer_block_reason: str | None = None
+    missing_config: list[str] = Field(default_factory=list)
+    max_duration_seconds: int
+    calls_per_hour_limit: int
+    webhook_configured: bool
+    pricing_note: str
+
+
+class CallerPhoneOut(CamelModel):
+    linked: bool
+    phone_masked: str | None = None
+    verified: bool = False
+    verification_source: str | None = None
+    whatsapp_verified_available: bool = False
+    whatsapp_phone_masked: str | None = None
+    dev_verification_code: str | None = None
+
+
+class CallerPhoneRegisterIn(CamelModel):
+    phone: str = Field(min_length=8, max_length=32)
+
+
+class CallerPhoneVerifyIn(CamelModel):
+    code: str | None = Field(default=None, min_length=4, max_length=12)
+    use_whatsapp: bool = False
+
+
+class VoiceCallCreateIn(CamelModel):
+    family_member_id: str = Field(min_length=1, max_length=128)
+    call_mode: CallMode = "connect_me"
+    preferred_language: str = Field(min_length=2, max_length=20)
+    call_purpose: str = Field(min_length=2, max_length=120)
+    initial_context: str | None = Field(default=None, max_length=500)
+    conversation_id: str | None = Field(default=None, max_length=128)
+    confirm_authorized: bool
+    confirm_transfer_phone: bool = False
+    allow_transcript_retention: bool = False
+
+
+class TranscriptTurnOut(CamelModel):
+    role: str
+    text: str
+
+
+class VoiceCallOut(CamelModel):
+    id: str
+    circle_id: str
+    conversation_id: str | None = None
+    family_member_id: str | None = None
+    recipient_name: str
+    recipient_phone_masked: str | None = None
+    caller_phone_masked: str | None = None
+    call_mode: CallMode
+    sarvam_attempt_id: str | None = None
+    sarvam_interaction_id: str | None = None
+    agent_id: str | None = None
+    agent_version: int | None = None
+    preferred_language: str
+    call_purpose: str
+    initial_context: str | None = None
+    status: VoiceCallStatus
+    transfer_status: TransferStatus
+    duration_seconds: int | None = None
+    transcript_available: bool = False
+    transcript: list[TranscriptTurnOut] | None = None
+    summary: str | None = None
+    failure_reason: str | None = None
+    retention_consent: bool = False
+    initiated_at: str
+    completed_at: str | None = None
+    created_at: str

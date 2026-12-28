@@ -569,6 +569,74 @@ export const mockService: BaatLoopService = {
     throw new Error("Connect the backend with Meta WhatsApp Cloud API credentials to send test alerts.");
   },
 
+  async getVoiceCallCapabilities() {
+    await delay(120);
+    return {
+      configured: false,
+      liveCallsEnabled: false,
+      telephonyProvider: "vobiz",
+      transferSupported: false,
+      transferBlockReason:
+        "Connect the backend with Sarvam Voice Agents (Samvaad) credentials and set SARVAM_VOICE_TRANSFER_ENABLED=true to enable live calls.",
+      missingConfig: ["SARVAM_ORG_ID", "SARVAM_WORKSPACE_ID", "SARVAM_VOICE_AGENT_APP_ID", "SARVAM_VOICE_CONNECTION_ID", "SARVAM_AGENT_PHONE_NUMBER"],
+      maxDurationSeconds: 300,
+      callsPerHourLimit: 5,
+      webhookConfigured: false,
+      pricingNote: "Sarvam Voice Agents: ₹3.50/min (60s pulse); Vobiz PSTN forwarding: ₹0.40/30s pulse (excl. GST).",
+    };
+  },
+  async getCallerPhone() {
+    await delay(100);
+    return { linked: false, verified: false, whatsappVerifiedAvailable: false };
+  },
+  async registerCallerPhone(phone) {
+    await delay(200);
+    const tail = phone.replace(/\D/g, "").slice(-4) || "0000";
+    return {
+      linked: true,
+      phoneMasked: `+********${tail}`,
+      verified: false,
+      verificationSource: "otp",
+      whatsappVerifiedAvailable: false,
+      devVerificationCode: "123456",
+    };
+  },
+  async verifyCallerPhone() {
+    await delay(200);
+    return { linked: true, phoneMasked: "+********0000", verified: true, verificationSource: "otp", whatsappVerifiedAvailable: false };
+  },
+  async updateMemberCallSettings(_memberId, patch) {
+    await delay(200);
+    const tail = (patch.phone ?? "").replace(/\D/g, "").slice(-4);
+    return {
+      hasPhone: Boolean(tail),
+      phoneMasked: tail ? `+********${tail}` : null,
+      phoneVerified: false,
+      timezone: patch.timezone ?? "Asia/Kolkata",
+      callingHoursStart: patch.callingHoursStart ?? "09:00",
+      callingHoursEnd: patch.callingHoursEnd ?? "20:00",
+      doNotCall: Boolean(patch.doNotCall),
+      allowTranscriptRetention: Boolean(patch.allowTranscriptRetention),
+      allowRecording: Boolean(patch.allowRecording),
+    };
+  },
+  async initiateVoiceCall() {
+    throw new Error("Live calling is disabled in demo mode. Connect the FastAPI backend and Sarvam Voice Agents.");
+  },
+  async listVoiceCalls() {
+    await delay(120);
+    return [];
+  },
+  async getVoiceCall() {
+    throw new Error("Call not found in demo mode.");
+  },
+  async cancelVoiceCall() {
+    throw new Error("Live calling is disabled in demo mode.");
+  },
+  async deleteVoiceCallContent() {
+    throw new Error("Live calling is disabled in demo mode.");
+  },
+
   async listModels() {
     await delay(250);
     return clone(getDb().models);

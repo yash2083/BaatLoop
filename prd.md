@@ -1,10 +1,10 @@
 # BaatLoop — Product Requirements Document (PRD)
 
-**Version:** 1.0  
+**Version:** 2.0  
 **Last updated:** 28 December 2026  
 **Product:** BaatLoop  
 **Track:** Sarvam Year-End Hackathon — Call Family More  
-**Status:** Build specification for hackathon MVP  
+**Status:** Build specification for hackathon MVP (updated for AI Family Connect calling)  
 
 ---
 
@@ -12,21 +12,24 @@
 
 ### 1.1 One-line description
 
-**BaatLoop helps families stay meaningfully connected across distance, language and generations through multilingual voice conversations, thoughtful prompts and shared family activities.**
+**BaatLoop helps families stay meaningfully connected across distance, language and generations through AI-assisted telephone calls (Connect Me & AI Check-in), multilingual voice conversations, thoughtful prompts and shared family activities.**
 
 ### 1.2 Product promise
 
-A family member can speak naturally in their preferred language. BaatLoop helps another family member understand the message in theirs, reply in their own language, and continue the conversation without requiring everyone to use the same language or be online at the same time.
+A user can pick a family member, tap **Call Now**, and place a real outbound phone call through **Sarvam Voice Agents (Samvaad)** in that relative's preferred Indian language. The AI introduces itself transparently and, when the relative agrees, transfers the live call directly to the initiating user's verified phone so the two of them can talk naturally. Between live calls, BaatLoop keeps the conversation going with asynchronous multilingual voice notes (Saaras v4 → Sarvam-Translate / Mayura → Bulbul v4 Flash) and optional AI prompts.
 
 ### 1.3 Product positioning
 
-BaatLoop is not a replacement for phone or video calls, and it is not primarily a family photo archive. It is a **conversation continuity platform**: it makes it easier to start, understand, continue and return to family conversations.
+BaatLoop is a **family calling and conversation continuity platform** built for the **Call Family More** track: it removes the awkwardness, language barrier and scheduling friction of starting a real phone call while preserving asynchronous voice notes when schedules do not overlap.
 
-### 1.4 Primary differentiator
+### 1.4 Primary differentiators
 
-**Conversation Relay:** an asynchronous, multilingual conversation flow that preserves the original voice message while making a translated transcript and optional translated audio available to the recipient. Replies can travel back in the same way.
+1. **BaatLoop AI Family Connect (MVP Hero Feature):** Real outbound telephone calling powered by Sarvam Voice Agents (Samvaad) with two distinct modes:
+   - **Connect Me (primary):** AI dials the family member in their language, introduces itself transparently, asks if it is a good time and whether they want to talk to the caller, then uses Sarvam's dynamic `call_transfer` tool to bridge the live call to the initiating user's verified phone number.
+   - **AI Family Check-in (secondary):** AI holds a short, friendly check-in conversation on an approved topic, optionally captures a voice update, and posts a concise post-call summary back into the family thread (respecting consent and retention preferences).
+2. **Conversation Relay:** Asynchronous, multilingual voice messaging that preserves the original audio while providing a transcript, translated text and optional Bulbul v4 Flash audio in each recipient's preferred language.
 
-The product should always make it clear which content is original, transcribed, translated or AI-generated.
+The product must always clearly label what is original, transcribed, translated or AI-generated — and whether a call involved an AI agent or a verified human-to-human transfer.
 
 ---
 
@@ -48,26 +51,30 @@ BaatLoop addresses these barriers with a simple voice-first family space, not by
 
 ### 3.1 Hackathon MVP goals
 
+- **AI Family Connect (Hero):** Initiate real outbound PSTN telephone calls to family members via **Sarvam Voice Agents (Samvaad)** Instant Outbound API.
+  - **Connect Me:** AI dials, discloses its AI identity, confirms availability and explicit agreement, then invokes `call_transfer` to a dynamic `transfer_destination` (the caller's verified phone number).
+  - **AI Family Check-in:** AI conducts a brief, consented check-in and posts a concise summary (and transcript only when retention consent is granted) to the family thread.
+  - **Post-call lifecycle:** Correlate webhooks idempotently by `attempt_id`, verify transfer outcomes honestly via provider signals / Analytics API, show call history, and allow deleting stored transcripts and summaries.
 - Make it possible to create or join a private family circle.
 - Let a member record or upload a short voice message.
-- Transcribe the message using Sarvam speech recognition.
-- Translate it into a recipient's preferred language.
-- Generate optional translated audio for the recipient.
+- Transcribe the message using Sarvam speech recognition (`saaras:v4`).
+- Translate it into a recipient's preferred language (`sarvam-translate:v1` / `mayura:v1`).
+- Generate optional translated audio (`bulbul:v4-flash`) for the recipient.
 - Preserve and play the original audio alongside the translated version.
 - Let the recipient reply in their own language and continue the same thread.
 - Offer thoughtful, optional conversation starters based on user-approved context.
 - Provide a seven-day family reconnection challenge.
 - Deliver a polished, responsive web experience that works well on mobile screens.
-- Make Sarvam APIs central to the product and demonstrable in the app.
+- Make Sarvam Voice Agents + Sarvam speech/translation/LLM APIs central to the product and demonstrable in the app.
 
 ### 3.2 Stretch goals
 
 - Import family event details from an invitation or document.
 - Create a multilingual voice or video greeting using Content Studio APIs.
-- Offer an opt-in voice-agent check-in for relatives who prefer phone calls.
 - Add a weekly family audio digest.
 - Add a developer/demo-only Sarvam model evaluation lab.
 - Connect Cowork or Managed Agents for scheduled, multi-step family coordination, subject to account access.
+- WhatsApp alerts and voice-note relay for relatives who prefer WhatsApp.
 
 ### 3.3 Non-goals for MVP
 
@@ -147,7 +154,40 @@ BaatLoop addresses these barriers with a simple voice-first family space, not by
 
 **Success condition:** two or more verified accounts can access the same private circle, and a user cannot access a circle they have not joined.
 
-### Journey 2 — Send a multilingual voice message (primary demo journey)
+### Journey 2A — Connect Me real telephone call (primary demo journey)
+
+1. Yash opens **Family** (`/app/family`), picks his grandmother, and taps **Call Now**.
+2. Call configuration modal (bottom sheet on mobile) opens showing:
+   - Grandmother's name and masked registered phone number (resolved server-side, never arbitrary frontend input).
+   - Preferred language (`hi-IN`, `kn-IN`, `bn-IN`, `en-IN`, etc.).
+   - Calling mode: **Connect Me** (default when telephony transfer is configured) or **AI Family Check-in**.
+   - Call purpose (`General conversation`, `Family update`, `Birthday greeting`, `Custom message`).
+   - Optional short context note for the agent.
+   - Yash's verified transfer phone number (masked) and explicit confirmation checkboxes: authorisation to contact the recipient + verified transfer destination + calling disclosure.
+3. Yash taps **Start Call**.
+4. Backend validates: authenticated circle membership, E.164 phone formats, caller phone verification, recipient do-not-call flag, recipient local calling hours (default `09:00–20:00`), hourly rate limit, `ENABLE_LIVE_CALLS=true`, Sarvam credentials, and telephony provider transfer support (`vobiz`, `rented`, `plivo`, or configured `exotel`).
+5. Backend inserts a `voice_calls` record (`status = preparing`), calls Sarvam Instant Outbound (`POST /api/outbounds/v1/orgs/{org_id}/workspaces/{workspace_id}/outbounds`) passing `agent_variables` including dynamic `transfer_destination` (never hardcoded), stores `attempt_id`, and returns the call record (`status = submitted`).
+6. Sarvam dials the grandmother. When she answers, the Voice Agent (using **Bulbul v4** voice config, never deprecated Bulbul v3) transparently identifies itself:
+   *"Namaste! I am BaatLoop's AI assistant. I am calling on behalf of Yash. He wanted to speak with you. Is this a convenient time?"*
+7. **If she agrees to speak to Yash:** the agent invokes `call_transfer` targeting `transfer_destination`, bridging a real human-to-human call to Yash's verified phone.
+8. **If she declines:** the agent politely ends the call (optionally offering to take a short message) without initiating a transfer.
+9. **If Yash does not answer the transferred leg:** the outcome is recorded honestly as `transfer_unsuccessful` / `failed` — BaatLoop never falsely claims a human connection happened.
+10. Sarvam delivers `POST /api/v1/webhooks/sarvam/instant-outbound` with `attempt_id`, `status`, `duration`, `interaction_id`, `failure_reason`, `final_agent_variables`, `interaction_transcript`, and `channel_info`. Backend verifies webhook authenticity, deduplicates idempotently, verifies transfer outcome from `final_agent_variables` / Analytics API (`CALL_TRANSFER`), persists transcript only if retention consent is enabled, generates a concise summary, and posts an honest call-outcome card in the UI.
+
+**Success condition:** real outbound phone call placed via Sarvam Voice Agents, AI discloses itself, transfer occurs only after explicit agreement, and webhook updates the call record honestly without duplicating events.
+
+### Journey 2B — AI Family Check-in call (secondary calling mode)
+
+1. User taps **Call Now** on a family member, chooses **AI Family Check-in**, picks language, approved topic/purpose, and optional context.
+2. User confirms authorisation and clicks **Start Call**.
+3. Backend triggers Sarvam Instant Outbound with `call_mode = "ai_checkin"` (no `call_transfer` executed).
+4. The agent introduces itself as BaatLoop's AI family assistant calling on behalf of the user, checks how the relative is doing, shares the optional prompt/topic, listens politely, and asks if they want to leave a short message.
+5. On webhook completion, BaatLoop saves the status, duration, concise summary (via `sarvam-105b-conversations`), and transcript only when retention consent is enabled, then posts the summary into the relevant family conversation clearly labelled **AI Family Check-in**.
+6. User can delete the stored transcript and summary at any time.
+
+**Success condition:** AI Family Check-in is clearly distinguished from Connect Me, never impersonates a relative, and respects DNC, calling hours and retention consent.
+
+### Journey 2C — Send a multilingual voice message (asynchronous relay)
 
 1. Sender opens a family circle or an existing conversation.
 2. Sender taps **Record a message**.
@@ -197,16 +237,14 @@ BaatLoop addresses these barriers with a simple voice-first family space, not by
 
 **Success condition:** the user can review and correct extracted fields before saving an event.
 
-### Journey 6 — Optional AI-assisted phone check-in (stretch)
+### Journey 6 — Post-call history, summary and privacy cleanup
 
-1. Family member explicitly opts into AI-assisted check-in calls and selects language, permitted hours and frequency.
-2. Circle admin or member schedules a one-off call or reminder.
-3. The voice agent clearly identifies itself as an AI assistant and states why it is calling.
-4. It asks a short, pre-approved check-in question and lets the person respond or end the call.
-5. A transcript or summary is shared only with the people and circle permitted by the participant.
-6. The recipient can disable future calls at any time.
+1. User opens **Family** (`/app/family`) → **Recent calls** or navigates to `/app/calls/:callId`.
+2. Call completion view displays recipient name, duration, mode (`Connect Me` or `AI Family Check-in`), language, connection status, verified transfer outcome (`Succeeded`, `Declined`, `Failed`, `Unverified`, or `Not applicable`), concise summary, and transcript (if permitted by retention consent).
+3. User can tap **Send a follow-up voice message**, **Call again**, or **Delete transcript & summary**.
+4. Family members can enable **Do not call**, restrict calling hours, or turn off transcript retention at any time.
 
-**Success condition:** consent and opt-out are visible, and the agent never impersonates a relative.
+**Success condition:** users have honest visibility into every call outcome and one-tap deletion of stored call text.
 
 ---
 
@@ -237,7 +275,10 @@ Priority labels: **P0** = required for hackathon demo; **P1** = valuable differe
 | FR-019 | P1 | Family weekly recap | App creates an opt-in summary from content visible to the requesting member. |
 | FR-020 | P1 | Document understanding | User can upload a document and review parsed/extracted data before saving. |
 | FR-021 | P1 | Video greeting localization | User can submit an owned/consented video for multilingual dubbing. |
-| FR-022 | P2 | Voice-agent call | Opted-in user can receive an AI-disclosed check-in through an approved Voice Agents configuration. |
+| FR-022 | P0 | AI Family Connect — Connect Me | User can initiate a real outbound Sarvam Voice Agents call from a family member card with dynamic `transfer_destination` (caller's verified phone), AI disclosure, explicit consent, and verified `call_transfer` outcome reporting. |
+| FR-026 | P0 | AI Family Connect — AI Check-in | User can place a consented AI check-in call that saves status, concise summary, and (when retention-consented) transcript, clearly distinguished from Connect Me. |
+| FR-027 | P0 | Call safeguards & telephony gating | Enforce E.164 validation, server-side phone lookup, caller verification, recipient DNC opt-out, local calling hours (default 09:00–20:00), hourly rate limit, `ENABLE_LIVE_CALLS` gate, and telephony provider transfer check (disable Connect Me if unsupported). |
+| FR-028 | P0 | Outbound webhook & call history | `POST /api/v1/webhooks/sarvam/instant-outbound` validates HMAC/token auth, correlates idempotently by `attempt_id`, verifies transfer outcome, stores call history scoped to circle/user, and supports transcript/summary deletion. |
 | FR-023 | P2 | Managed agent scheduling | Managed Agent/Cowork can orchestrate scheduled prompts or recaps if the hackathon account provides access. |
 | FR-024 | P2 | Model evaluation lab | Developer/demo role can compare eligible Token Factory models on fixed, non-sensitive sample tasks. |
 | FR-025 | P2 | Semantic family search | User can search their permitted message history by meaning using embeddings, subject to retention and consent settings. |
@@ -259,7 +300,7 @@ Priority labels: **P0** = required for hackathon demo; **P1** = valuable differe
 | Sarvam 105B Conversations | `sarvam-105b-conversations` | Optional low-latency conversational experience or voice-agent dialogue. | P1 | Use only for a clear live-dialogue need. |
 | Sarvam Prism | `sarvam-prism` | Structured choice/score decisions: select a suitable prompt, classify content workflow or rank candidate prompts. | P1 | Decisions API returns probabilities; it does not generate prose. |
 | Sarvam Vision / Document AI | `sarvam-vision-v1` | Parse invitations, recipes, letters and extract event fields. | P1 | Use async job lifecycle and show extraction review state. |
-| Voice Agents (Samvaad) | Agent configured in Sarvam console/API | Opt-in family check-in call and web voice-agent demo. | P2 | Must disclose AI identity and require consent. |
+| Voice Agents (Samvaad) | Instant Outbound API (`apps.sarvam.ai/api/outbounds/v1/...`), `call_transfer`, Bulbul v4 voice | **BaatLoop AI Family Connect:** real outbound phone calls for **Connect Me** (live transfer) and **AI Family Check-in**. | P0 | Must disclose AI identity, pass dynamic `transfer_destination`, verify transfer outcome, and gate by telephony provider & `ENABLE_LIVE_CALLS`. |
 | Content Studio / Dubbing | Dubbing API | Localise a family video greeting into supported target languages. | P2 | Only process media the uploader owns or has permission to use. |
 | Instant Voice Cloning | Voice cloning API | Optional consent-based personal narration voice. | P2 / gated | Require explicit speaker consent and clear deletion controls; do not use as a default feature. |
 | Cowork / Managed Agents | Confirm product access; public developer docs expose Managed Agents | Scheduled prompts, recap workflows and multi-step coordination. | P2 | Do not make core app depend on account-specific preview access. |
@@ -309,7 +350,8 @@ BaatLoop should support the listed models through a backend **Model Registry**. 
 - `/app/conversations` — list of family conversations.
 - `/app/conversations/:conversationId` — message thread and conversation relay.
 - `/app/record` — voice recording composer.
-- `/app/family` — member directory and circle settings.
+- `/app/family` — member directory, **Call Now** actions, call contact settings and recent call history.
+- `/app/calls/:callId` — live/completed call status, transfer verification badge, summary, transcript and follow-up actions.
 - `/app/challenge` — 7-Day Reconnect Challenge.
 - `/app/library` — optional family documents and generated media.
 - `/app/settings` — profile, language, privacy and notification preferences.
@@ -462,6 +504,50 @@ Use UUID primary keys and UTC timestamps. Store media in private object storage;
 - `error_code` nullable text.
 - `created_at`, `completed_at`.
 
+### `user_verified_phones`
+- `user_id` UUID PK, references `profiles.id` (keeps verified calling phone separate from unverified profile metadata).
+- `phone_e164` text, E.164 format (`+91...`).
+- `verified` boolean, `verified_at` nullable timestamp.
+- `verification_code_hash` nullable text, `verification_expires_at` nullable timestamp.
+- `verification_source` text (`whatsapp_sync`, `otp`, `dev_manual`).
+
+### `family_member_call_settings`
+- `family_member_id` UUID PK, references `family_members.id`.
+- `phone_e164` nullable text (E.164, masked in API responses).
+- `phone_verified` boolean.
+- `timezone` text (default `Asia/Kolkata`).
+- `calling_hours_start`, `calling_hours_end` text (default `09:00`, `20:00`).
+- `do_not_call` boolean (default `false`).
+- `allow_transcript_retention` boolean (default `false`).
+- `allow_recording` boolean (default `false`).
+- `recipient_consent_at` nullable timestamp.
+
+### `voice_calls`
+- `id` UUID PK.
+- `circle_id` UUID FK `family_circles.id`.
+- `conversation_id` nullable UUID FK `conversations.id`.
+- `user_id` UUID FK `profiles.id` (initiating caller).
+- `family_member_id` nullable UUID FK `family_members.id`.
+- `recipient_display_name` text snapshot.
+- `call_mode` text (`connect_me` | `ai_checkin`).
+- `sarvam_attempt_id` nullable unique text.
+- `sarvam_interaction_id` nullable text.
+- `agent_id`, `agent_version` metadata.
+- `preferred_language` text.
+- `call_purpose` text.
+- `initial_context` nullable text.
+- `status` text (`preparing` | `submitted` | `calling` | `connected` | `transferring` | `transferred` | `completed` | `no_answer` | `busy` | `failed` | `cancelled` | `transfer_unsuccessful`).
+- `transfer_status` text (`not_applicable` | `not_attempted` | `pending_verification` | `succeeded` | `declined` | `failed` | `unverified`).
+- `duration_seconds` nullable integer.
+- `transcript_json` nullable JSONB (stored only when retention consent is granted).
+- `summary` nullable text.
+- `failure_reason` nullable text.
+- `retention_consent` boolean.
+- `consent_confirmed_at`, `initiated_at`, `completed_at`, `created_at`, `updated_at`.
+
+### `voice_call_webhook_events`
+- `id` UUID PK, `attempt_id` text, `event_hash` unique text, `status` text, `received_at` timestamp (idempotency guard).
+
 ### `consent_records`
 - `id` UUID.
 - `user_id` UUID.
@@ -497,8 +583,18 @@ All app endpoints should be versioned under `/api/v1`. Exact payload schemas sho
 | POST | `/challenge/{enrolment_id}/complete` | Mark daily challenge complete. |
 | POST | `/documents` | Upload and queue Document AI job. |
 | GET | `/documents/{document_id}` | Read parse state and extracted data. |
-| POST | `/voice-agent/consent` | Store/update opt-in consent. |
-| POST | `/voice-agent/schedule` | Schedule an approved check-in if configured. |
+| GET | `/voice-calls/capabilities` | Return readiness flags (configured, live calls enabled, telephony provider, transfer support, missing config reasons). |
+| GET/POST | `/voice-calls/phone` | Read or register the initiating user's calling phone for verification. |
+| POST | `/voice-calls/phone/verify` | Verify the initiating user's calling phone (code or already-verified WhatsApp link). |
+| PATCH | `/family-members/{member_id}/call-settings` | Set a family member's masked E.164 phone, timezone, calling hours, DNC flag and transcript retention consent. |
+| POST | `/voice-calls` | Initiate a real outbound call (`connect_me` or `ai_checkin`) after all security/consent/hours/provider checks. |
+| GET | `/voice-calls` | List authenticated user's call history (circle-scoped). |
+| GET | `/voice-calls/{call_id}` | Read single call detail, verified transfer status, summary and transcript availability. |
+| POST | `/voice-calls/{call_id}/cancel` | Cancel only local `preparing`/`queued` calls (returns `409` once sent to Sarvam because Instant Outbound exposes no cancel API). |
+| DELETE | `/voice-calls/{call_id}/content` | Delete stored call transcript and summary on demand. |
+| POST | `/webhooks/sarvam/instant-outbound` | Receive Sarvam Instant Outbound completion webhook (HMAC/token authenticated, idempotent). |
+| POST | `/voice-agent/consent` | Store/update general opt-in consent. |
+| POST | `/voice-agent/schedule` | Legacy/optional check-in scheduler (consent-gated). |
 | GET/PATCH | `/profile` | Read/update profile and language preferences. |
 | GET/PATCH | `/settings/privacy` | Read/update privacy settings. |
 | GET | `/dev/models` | Return configured Model Lab models to authorised developer/admin. |
@@ -615,21 +711,17 @@ All app endpoints should be versioned under `/api/v1`. Exact payload schemas sho
 
 ### Core demo must pass
 
-- [ ] User can create an account and profile.
-- [ ] User can create a family circle and invite a second test account.
-- [ ] Both members can open a private conversation.
-- [ ] Member A can record and send a voice note.
-- [ ] The app stores original audio privately.
-- [ ] Saaras transcription completes or a visible error/fallback is shown.
-- [ ] Translation is generated into member B's preferred language.
-- [ ] Bulbul audio can be generated and played if enabled.
-- [ ] Member B can reply in another language.
-- [ ] Member A can view/play the reply and translation.
-- [ ] AI suggestions are optional and never auto-send.
-- [ ] Reconnect Challenge can be started and completed.
-- [ ] Mobile and desktop layouts are usable.
-- [ ] Unauthorized users cannot read circle messages or media.
-- [ ] Sarvam secrets are not exposed in frontend source or network responses.
+- [ ] User can create an account, profile and family circle, and invite a second member.
+- [ ] User can configure a family member's E.164 calling number, timezone, calling hours and DNC preference.
+- [ ] User can verify their own transfer phone number before placing a **Connect Me** call.
+- [ ] Tapping **Call Now** opens the Call Configuration sheet with Connect Me / AI Family Check-in, language, purpose, masked phones, and consent confirmation.
+- [ ] Unsupported telephony providers disable **Connect Me** with a clear missing-configuration explanation.
+- [ ] When live calling is enabled and configured, **Start Call** invokes Sarvam Instant Outbound with dynamic `transfer_destination` and stores `attempt_id`.
+- [ ] Webhook (`POST /api/v1/webhooks/sarvam/instant-outbound`) verifies authenticity, processes idempotently, handles `connected` / `no_answer` / `busy` / `failed`, and verifies transfer outcome honestly without faking success.
+- [ ] Users can view call history, delete stored transcripts/summaries, and leave a follow-up voice message.
+- [ ] Existing asynchronous multilingual voice relay (Saaras v4 → Sarvam-Translate / Mayura → Bulbul v4 Flash), AI prompts, 7-Day Challenge and mobile layouts continue to work.
+- [ ] Unauthorized users cannot read other users' or circles' calls, messages or media.
+- [ ] Sarvam credentials, webhook tokens and complete phone numbers are never exposed to the browser or logs.
 
 ### Submission readiness
 
@@ -656,7 +748,11 @@ Use the official documentation as the source of truth. Model IDs, access, limits
 - [Bulbul / text-to-speech](https://docs.sarvam.ai/api/api-guides-tutorials/models)
 - [Sarvam Prism](https://docs.sarvam.ai/api/token-factory/models/sarvam-prism)
 - [Document AI](https://docs.sarvam.ai/api/api-guides-tutorials/document-ai/overview)
-- [Voice Agents](https://docs.sarvam.ai/voice-agents/overview)
+- [Voice Agents overview](https://docs.sarvam.ai/voice-agents/overview)
+- [Instant Outbound Create API](https://docs.sarvam.ai/api-reference/instant-outbound/create)
+- [Instant Outbound Webhook Payload](https://docs.sarvam.ai/api-reference/instant-outbound/webhook-payload)
+- [Voice Agents Call Transfer](https://docs.sarvam.ai/voice-agents/build/tools/call-transfer)
+- [Voice Agents Pricing](https://docs.sarvam.ai/voice-agents/pricing)
 - [Content Studio](https://docs.sarvam.ai/creative/studio-overview)
 - [Dubbing API](https://docs.sarvam.ai/creative/api/dubbing/overview)
 - [Managed Agents](https://docs.sarvam.ai/managed-agents/overview)

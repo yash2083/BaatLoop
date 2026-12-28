@@ -15,6 +15,7 @@ from app.api.v1 import (
     profile,
     settings,
     voice_agent,
+    voice_calls,
     whatsapp,
 )
 
@@ -32,5 +33,6 @@ api_router.include_router(dubbing.router)
 api_router.include_router(media.router)
 api_router.include_router(settings.router)
 api_router.include_router(voice_agent.router)
+api_router.include_router(voice_calls.router)
 api_router.include_router(whatsapp.router)
 api_router.include_router(dev.router)

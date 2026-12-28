@@ -59,3 +59,22 @@ export const usageQuery = () => queryOptions({ queryKey: ["usage"], queryFn: () 
 
 export const whatsappLinkQuery = () =>
   queryOptions({ queryKey: ["whatsapp-link"], queryFn: () => service.getWhatsAppLink() });
+
+const ACTIVE_CALL_STATUSES = new Set(["preparing", "submitted", "calling", "connected", "transferring"]);
+
+export const voiceCallCapabilitiesQuery = () =>
+  queryOptions({ queryKey: ["voice-call-capabilities"], queryFn: () => service.getVoiceCallCapabilities() });
+
+export const callerPhoneQuery = () =>
+  queryOptions({ queryKey: ["caller-phone"], queryFn: () => service.getCallerPhone() });
+
+export const voiceCallsQuery = (circleId: string) =>
+  queryOptions({ queryKey: ["voice-calls", circleId], queryFn: () => service.listVoiceCalls(circleId) });
+
+export const voiceCallQuery = (callId: string) =>
+  queryOptions({
+    queryKey: ["voice-call", callId],
+    queryFn: () => service.getVoiceCall(callId),
+    refetchInterval: (query) =>
+      query.state.data && ACTIVE_CALL_STATUSES.has(query.state.data.status) ? 2500 : false,
+  });

@@ -23,6 +23,7 @@ import { Route as AppRecordRouteImport } from './routes/app.record'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
 import { Route as DevModelLabRouteImport } from './routes/dev/model-lab'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as AppCallsCallIdRouteImport } from './routes/app.calls.$callId'
 import { Route as AppConversationsIndexRouteImport } from './routes/app.conversations.index'
 import { Route as AppConversationsIdRouteImport } from './routes/app.conversations.$id'
 
@@ -96,6 +97,11 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppCallsCallIdRoute = AppCallsCallIdRouteImport.update({
+  id: '/calls/$callId',
+  path: '/calls/$callId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppConversationsIndexRoute = AppConversationsIndexRouteImport.update({
   id: '/conversations/',
   path: '/conversations/',
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/dev/model-lab': typeof DevModelLabRoute
   '/invite/$token': typeof InviteTokenRoute
   '/app/': typeof AppIndexRoute
+  '/app/calls/$callId': typeof AppCallsCallIdRoute
   '/app/conversations/$id': typeof AppConversationsIdRoute
   '/app/conversations/': typeof AppConversationsIndexRoute
 }
@@ -139,6 +146,7 @@ export interface FileRoutesByTo {
   '/dev/model-lab': typeof DevModelLabRoute
   '/invite/$token': typeof InviteTokenRoute
   '/app': typeof AppIndexRoute
+  '/app/calls/$callId': typeof AppCallsCallIdRoute
   '/app/conversations/$id': typeof AppConversationsIdRoute
   '/app/conversations': typeof AppConversationsIndexRoute
 }
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/dev/model-lab': typeof DevModelLabRoute
   '/invite/$token': typeof InviteTokenRoute
   '/app/': typeof AppIndexRoute
+  '/app/calls/$callId': typeof AppCallsCallIdRoute
   '/app/conversations/$id': typeof AppConversationsIdRoute
   '/app/conversations/': typeof AppConversationsIndexRoute
 }
@@ -178,6 +187,7 @@ export interface FileRouteTypes {
     | '/dev/model-lab'
     | '/invite/$token'
     | '/app/'
+    | '/app/calls/$callId'
     | '/app/conversations/$id'
     | '/app/conversations/'
   fileRoutesByTo: FileRoutesByTo
@@ -195,6 +205,7 @@ export interface FileRouteTypes {
     | '/dev/model-lab'
     | '/invite/$token'
     | '/app'
+    | '/app/calls/$callId'
     | '/app/conversations/$id'
     | '/app/conversations'
   id:
@@ -213,6 +224,7 @@ export interface FileRouteTypes {
     | '/dev/model-lab'
     | '/invite/$token'
     | '/app/'
+    | '/app/calls/$callId'
     | '/app/conversations/$id'
     | '/app/conversations/'
   fileRoutesById: FileRoutesById
@@ -326,6 +338,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/calls/$callId': {
+      id: '/app/calls/$callId'
+      path: '/calls/$callId'
+      fullPath: '/app/calls/$callId'
+      preLoaderRoute: typeof AppCallsCallIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/conversations/': {
       id: '/app/conversations/'
       path: '/conversations'
@@ -352,6 +371,7 @@ interface AppRouteChildren {
   AppRecordRoute: typeof AppRecordRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppCallsCallIdRoute: typeof AppCallsCallIdRoute
   AppConversationsIdRoute: typeof AppConversationsIdRoute
   AppConversationsIndexRoute: typeof AppConversationsIndexRoute
 }
@@ -365,6 +385,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppRecordRoute: AppRecordRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
+  AppCallsCallIdRoute: AppCallsCallIdRoute,
   AppConversationsIdRoute: AppConversationsIdRoute,
   AppConversationsIndexRoute: AppConversationsIndexRoute,
 }

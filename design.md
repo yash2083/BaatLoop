@@ -1,9 +1,9 @@
 # BaatLoop — Frontend Design Specification
 
-**Version:** 1.0  
+**Version:** 2.0  
 **Last updated:** 28 December 2026  
 **Audience:** Frontend developer and backend integration developer  
-**Companion documents:** `prd.md`, `buildplan.md`
+**Companion documents:** `prd.md`, `buildplan.md`, `docs/sarvam-voice-agent-setup.md`
 
 ---
 
@@ -187,7 +187,8 @@ Primary CTA at the top: **Record a message**.
 | `/app/conversations` | Conversation list | Authenticated member |
 | `/app/conversations/:id` | Conversation detail | Conversation member |
 | `/app/record` | Record voice message | Authenticated member |
-| `/app/family` | Family member directory | Circle member |
+| `/app/family` | Family member directory, **Call Now**, contact setup & call history | Circle member |
+| `/app/calls/:callId` | AI Family Connect call status, transfer verification & completion screen | Call initiator / circle member |
 | `/app/challenge` | 7-Day Reconnect Challenge | Circle member |
 | `/app/library` | Family document/media library | Circle member |
 | `/app/settings` | Personal settings and privacy | Authenticated user |
@@ -480,20 +481,44 @@ Never render translated text as though it were the sender's original words. Alwa
 
 ## 6.8 Family page (`/app/family`)
 
-**Purpose:** show who belongs to the circle and make inviting relatives straightforward.
+**Purpose:** show who belongs to the circle, place real phone calls with **Call Now**, manage calling preferences, review recent call history, and invite relatives.
 
 ### Layout
 
-- Circle name, family cover image or monogram.
-- Member count.
-- “Invite family” primary action.
+- Circle name, family cover image or monogram, member count, **Invite family** button and caller **Verified phone** status strip.
 - Member cards:
   - avatar/initials;
-  - name;
-  - relationship label if voluntarily entered;
-  - preferred language;
-  - admin/member role.
-- Admin-only “Manage circle” menu.
+  - name, relationship label and admin/member role badge;
+  - preferred language & last active time;
+  - calling readiness badge (phone configured / DNC / needs phone);
+  - prominent **Call Now** primary button (touch-friendly `>= 44px`);
+  - **Send Voice Message** secondary button;
+  - compact **Call settings** icon/menu (masked E.164 phone, timezone, calling hours, do-not-call, transcript retention consent).
+- **Recent calls** section underneath listing mode badge (`Connect Me` vs `AI Family Check-in`), recipient, duration, connection status, verified transfer outcome badge, timestamp, and link to `/app/calls/:callId`.
+
+### Call Configuration modal / mobile bottom sheet
+
+Opens when tapping **Call Now** (`Dialog` on desktop, bottom-anchored `Sheet` on mobile):
+- Selected family member avatar, name & **masked** phone number (read from backend).
+- Calling mode segmented radio cards:
+  - **Connect Me** (primary): "AI calls first, introduces itself, and transfers the live call to your verified phone if they agree." *(Disabled with explicit reason if `capabilities.transferSupported` is false.)*
+  - **AI Family Check-in** (secondary): "AI has a short friendly check-in and posts a concise summary to your conversation."
+- Preferred language selector (`LanguageSelect`).
+- Call purpose selector: `General conversation`, `Family update`, `Birthday greeting`, `Custom message`.
+- Optional short context textarea (sent as `initial_context`).
+- Caller's verified transfer phone display (masked) with quick link to verify if unverified (required for Connect Me).
+- Plain-language disclosure banner: *"Your family member will receive an actual phone call from BaatLoop's AI assistant. If they agree, you will receive a call to connect with them."*
+- Required confirmation checkbox (authorisation to contact + verified transfer phone for Connect Me) and optional transcript retention consent checkbox.
+- Primary **Start Call** button with loading spinner, inline validation errors, calling-hours/DNC warning, and live-calling-disabled banner when `ENABLE_LIVE_CALLS=false`.
+
+### Call Status & Completion screen (`/app/calls/:callId`)
+
+- Uses ONLY states backed by real backend/provider events — never invents fake live ringing progress:
+  - `preparing`, `submitted` ("Call request submitted"), `calling`, `connected`, `transferring`, `transferred` ("Successfully transferred"), `completed`, `no_answer`, `busy`, `failed`, `transfer_unsuccessful`, `cancelled`.
+- Animated calm waveform around the family member's avatar while non-terminal; polls `GET /api/v1/voice-calls/{callId}` until terminal.
+- Shows recipient name, call mode badge, language, duration, connection status, and **verified transfer outcome** (`Succeeded`, `Declined`, `Failed`, `Unverified` — never fakes success on `connected` alone).
+- Post-call **Summary** card (clearly labelled AI-generated) + **Transcript** disclosure (only when retention consent allowed and transcript exists).
+- Actions: **Send a follow-up voice message**, **Call again**, **Cancel** (only while `preparing`), and **Delete transcript & summary** (with confirm dialog).
 
 ### Invite modal
 
@@ -505,8 +530,9 @@ Never render translated text as though it were the sender's original words. Alwa
 
 ### Mobile
 
-- One-column member list.
-- Invite action full width.
+- One-column member list with full-width **Call Now** + **Send Voice Message** actions (`min-h-11` / `48px` primary).
+- Call configuration opens as a scrollable bottom sheet respecting safe-area insets.
+- Call status/completion controls sit cleanly with zero horizontal overflow at `360px` / `390px`.
 
 ---
 
@@ -669,10 +695,15 @@ Build reusable components rather than designing every screen independently.
 - `CircleSwitcher`
 - `ProtectedRoute`
 
-### Family
+### Family & AI Family Connect
 - `FamilyAvatar`
 - `FamilyAvatarGroup`
-- `FamilyMemberCard`
+- `FamilyMemberCard` (includes **Call Now**, **Send Voice Message**, calling settings)
+- `CallConfigDialog` (responsive desktop dialog / mobile bottom sheet)
+- `CallMemberSettingsDialog` (masked E.164 phone, timezone, calling hours, DNC, transcript retention)
+- `CallerPhoneCard` (verify initiating user's phone separately from profile metadata)
+- `CallHistoryList`
+- `CallStatusView` (`/app/calls/:callId` animated waveform, honest states, summary, transcript, delete action)
 - `InviteFamilyDialog`
 - `CircleCard`
 
@@ -825,6 +856,17 @@ POST   /api/v1/challenge
 POST   /api/v1/challenge/{enrolmentId}/complete
 POST   /api/v1/documents
 GET    /api/v1/documents/{documentId}
+GET    /api/v1/voice-calls/capabilities
+GET    /api/v1/voice-calls/phone
+POST   /api/v1/voice-calls/phone
+POST   /api/v1/voice-calls/phone/verify
+PATCH  /api/v1/family-members/{memberId}/call-settings
+POST   /api/v1/voice-calls
+GET    /api/v1/voice-calls
+GET    /api/v1/voice-calls/{callId}
+POST   /api/v1/voice-calls/{callId}/cancel
+DELETE /api/v1/voice-calls/{callId}/content
+POST   /api/v1/webhooks/sarvam/instant-outbound
 GET    /api/v1/settings/privacy
 PATCH  /api/v1/settings/privacy
 ```
@@ -875,8 +917,9 @@ Build a polished, responsive, mobile-first full-stack-ready frontend for a produ
 PRODUCT:
 BaatLoop is a multilingual family connection platform. Family members can send voice messages in their preferred Indian languages. The app shows the original audio, a transcript, a translation in the recipient's preferred language and optional translated audio. It also helps families continue conversations through thoughtful prompts and a 7-Day Reconnect Challenge.
 
-CORE DIFFERENTIATOR:
-Conversation Relay — preserve the original voice message and make translated text/audio available to family members who prefer another language. Always label Original, Transcript and Translation separately.
+CORE DIFFERENTIATORS:
+1. BaatLoop AI Family Connect — real outbound telephone calling through Sarvam Voice Agents (Samvaad) with Connect Me (AI introduces itself, confirms consent, dynamically transfers to the caller's verified phone) and AI Family Check-in (short consented check-in with summary).
+2. Conversation Relay — preserve the original voice message and make translated text/audio available to family members who prefer another language. Always label Original, Transcript and Translation separately.
 
 TECHNICAL REQUIREMENTS:
 - Use React + TypeScript + Vite.
@@ -915,7 +958,8 @@ PAGES:
 5. /app/conversations — searchable conversation list with filters.
 6. /app/conversations/:id — message thread with original audio, transcript disclosure, translation panel and translated audio player. Composer supports text and voice.
 7. /app/record — large microphone record state, timer, preview, discard/re-record and send states.
-8. /app/family — member grid/list and invite family dialog.
+8. /app/family — member grid/list, prominent Call Now + Send Voice Message actions, caller verified phone card, call configuration modal/sheet, call contact settings, recent call history, and invite family dialog.
+8b. /app/calls/:callId — dedicated call status, animated waveform, honest provider-backed states, verified transfer outcome, post-call summary, permitted transcript, delete content, follow-up voice message, and call again.
 9. /app/challenge — 7-day timeline, current daily task and collective progress.
 10. /app/library — family documents and media cards with upload/processing states.
 11. /app/settings — profile, language, voice playback, privacy and notification preferences.

@@ -28,8 +28,31 @@ export interface FamilyCircle {
   role: CircleRole;
 }
 
+export interface FamilyMemberCallSettings {
+  hasPhone: boolean;
+  phoneMasked?: string | null;
+  phoneVerified?: boolean;
+  timezone: string;
+  callingHoursStart: string;
+  callingHoursEnd: string;
+  doNotCall: boolean;
+  allowTranscriptRetention: boolean;
+  allowRecording: boolean;
+}
+
+export interface FamilyMemberCallSettingsPatch {
+  phone?: string;
+  timezone?: string;
+  callingHoursStart?: string;
+  callingHoursEnd?: string;
+  doNotCall?: boolean;
+  allowTranscriptRetention?: boolean;
+  allowRecording?: boolean;
+}
+
 export interface FamilyMember {
   id: string;
+  memberRecordId?: string | null;
   displayName: string;
   avatarUrl?: string | null;
   relationship?: string | null;
@@ -37,6 +60,7 @@ export interface FamilyMember {
   role: CircleRole;
   lastActiveAt: string;
   isYou: boolean;
+  callSettings?: FamilyMemberCallSettings | null;
 }
 
 export interface Invite {
@@ -249,4 +273,98 @@ export interface WhatsAppLinkInput {
   preferredLanguage?: LanguageCode;
   notificationsEnabled?: boolean;
   sendVoiceReplies?: boolean;
+}
+
+export type CallMode = "connect_me" | "ai_checkin";
+
+export type VoiceCallStatus =
+  | "preparing"
+  | "submitted"
+  | "calling"
+  | "connected"
+  | "transferring"
+  | "transferred"
+  | "completed"
+  | "no_answer"
+  | "busy"
+  | "failed"
+  | "cancelled"
+  | "transfer_unsuccessful";
+
+export type TransferStatus =
+  | "not_applicable"
+  | "not_attempted"
+  | "pending_verification"
+  | "succeeded"
+  | "declined"
+  | "failed"
+  | "unverified";
+
+export interface VoiceCallCapabilities {
+  configured: boolean;
+  liveCallsEnabled: boolean;
+  telephonyProvider: string;
+  transferSupported: boolean;
+  transferBlockReason?: string | null;
+  missingConfig: string[];
+  maxDurationSeconds: number;
+  callsPerHourLimit: number;
+  webhookConfigured: boolean;
+  pricingNote: string;
+}
+
+export interface CallerPhoneStatus {
+  linked: boolean;
+  phoneMasked?: string | null;
+  verified: boolean;
+  verificationSource?: string | null;
+  whatsappVerifiedAvailable: boolean;
+  whatsappPhoneMasked?: string | null;
+  devVerificationCode?: string | null;
+}
+
+export interface VoiceCallCreateInput {
+  familyMemberId: string;
+  callMode: CallMode;
+  preferredLanguage: LanguageCode;
+  callPurpose: string;
+  initialContext?: string;
+  conversationId?: string | null;
+  confirmAuthorized: boolean;
+  confirmTransferPhone: boolean;
+  allowTranscriptRetention: boolean;
+}
+
+export interface TranscriptTurn {
+  role: string;
+  text: string;
+}
+
+export interface VoiceCall {
+  id: string;
+  circleId: string;
+  conversationId?: string | null;
+  familyMemberId?: string | null;
+  recipientName: string;
+  recipientPhoneMasked?: string | null;
+  callerPhoneMasked?: string | null;
+  callMode: CallMode;
+  sarvamAttemptId?: string | null;
+  sarvamInteractionId?: string | null;
+  agentId?: string | null;
+  agentVersion?: number | null;
+  preferredLanguage: LanguageCode;
+  callPurpose: string;
+  initialContext?: string | null;
+  status: VoiceCallStatus;
+  transferStatus: TransferStatus;
+  durationSeconds?: number | null;
+  transcriptAvailable: boolean;
+  transcript?: TranscriptTurn[] | null;
+  summary?: string | null;
+  failureReason?: string | null;
+  retentionConsent: boolean;
+  initiatedAt: string;
+  completedAt?: string | null;
+  createdAt: string;
 }

@@ -340,3 +340,93 @@ class WhatsAppEvent(Base):
     user_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True, index=True)
     status: Mapped[str] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class UserVerifiedPhone(Base):
+    """Verified calling phone number for a user — kept strictly separate from unverified profile metadata."""
+
+    __tablename__ = "user_verified_phones"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True)
+    phone_e164: Mapped[str] = mapped_column(String(24))
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verification_code_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    verification_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verification_source: Mapped[str] = mapped_column(String(32), default="otp")  # otp | whatsapp_sync
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class FamilyMemberCallSettings(Base):
+    """Calling phone, local calling hours, DNC opt-out and retention consent per family_members record."""
+
+    __tablename__ = "family_member_call_settings"
+
+    family_member_id: Mapped[str] = mapped_column(
+        ForeignKey("family_members.id", ondelete="CASCADE"), primary_key=True
+    )
+    phone_e164: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    phone_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
+    calling_hours_start: Mapped[str] = mapped_column(String(5), default="09:00")
+    calling_hours_end: Mapped[str] = mapped_column(String(5), default="20:00")
+    do_not_call: Mapped[bool] = mapped_column(Boolean, default=False)
+    allow_transcript_retention: Mapped[bool] = mapped_column(Boolean, default=False)
+    allow_recording: Mapped[bool] = mapped_column(Boolean, default=False)
+    recipient_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class VoiceCall(Base):
+    """Sarvam Voice Agents (Samvaad) outbound family call record."""
+
+    __tablename__ = "voice_calls"
+    __table_args__ = (
+        Index("idx_voice_calls_circle_created", "circle_id", "created_at"),
+        Index("idx_voice_calls_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"))
+    conversation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
+    family_member_id: Mapped[str | None] = mapped_column(
+        ForeignKey("family_members.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    recipient_display_name: Mapped[str] = mapped_column(String(120), default="Family member")
+    call_mode: Mapped[str] = mapped_column(String(24))  # connect_me | ai_checkin
+    sarvam_attempt_id: Mapped[str | None] = mapped_column(String(128), unique=True, nullable=True)
+    sarvam_interaction_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    agent_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    agent_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    preferred_language: Mapped[str] = mapped_column(String(20), default="en-IN")
+    call_purpose: Mapped[str] = mapped_column(String(120), default="General conversation")
+    initial_context: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="preparing")
+    transfer_status: Mapped[str] = mapped_column(String(32), default="not_applicable")
+    duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    transcript_json: Mapped[list[dict] | None] = mapped_column(JSON_DOC, nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retention_consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent_confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    webhook_last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    initiated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class VoiceCallWebhookEvent(Base):
+    """Idempotent audit log for Sarvam Instant Outbound webhook deliveries."""
+
+    __tablename__ = "voice_call_webhook_events"
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    attempt_id: Mapped[str] = mapped_column(String(128), index=True)
+    event_hash: Mapped[str] = mapped_column(String(128), unique=True)
+    status: Mapped[str] = mapped_column(String(32))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

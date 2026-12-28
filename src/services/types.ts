@@ -1,6 +1,7 @@
 import type {
   AppNotification,
   AudioVariantResult,
+  CallerPhoneStatus,
   Challenge,
   CircleAdminSettings,
   CircleRole,
@@ -12,6 +13,8 @@ import type {
   FamilyCircle,
   FamilyDocument,
   FamilyMember,
+  FamilyMemberCallSettings,
+  FamilyMemberCallSettingsPatch,
   Invite,
   InvitePreview,
   LanguageCode,
@@ -21,6 +24,9 @@ import type {
   Profile,
   UsageSummary,
   UserSettings,
+  VoiceCall,
+  VoiceCallCapabilities,
+  VoiceCallCreateInput,
   WeeklyRecap,
   WhatsAppLinkInput,
   WhatsAppLinkStatus,
@@ -99,6 +105,20 @@ export interface BaatLoopService {
   updateWhatsAppLink(patch: Partial<Omit<WhatsAppLinkInput, "phone">>): Promise<WhatsAppLinkStatus>;
   unlinkWhatsApp(): Promise<void>;
   sendWhatsAppTest(): Promise<void>;
+
+  getVoiceCallCapabilities(): Promise<VoiceCallCapabilities>;
+  getCallerPhone(): Promise<CallerPhoneStatus>;
+  registerCallerPhone(phone: string): Promise<CallerPhoneStatus>;
+  verifyCallerPhone(input: { code?: string; useWhatsapp?: boolean }): Promise<CallerPhoneStatus>;
+  updateMemberCallSettings(
+    memberId: string,
+    patch: FamilyMemberCallSettingsPatch,
+  ): Promise<FamilyMemberCallSettings>;
+  initiateVoiceCall(input: VoiceCallCreateInput): Promise<VoiceCall>;
+  listVoiceCalls(circleId?: string): Promise<VoiceCall[]>;
+  getVoiceCall(callId: string): Promise<VoiceCall>;
+  cancelVoiceCall(callId: string): Promise<VoiceCall>;
+  deleteVoiceCallContent(callId: string): Promise<VoiceCall>;
 
   listModels(): Promise<ModelInfo[]>;
   runModelTest(modelId: string, testCaseId: string, input: string): Promise<ModelRunResult>;
