@@ -1,4 +1,4 @@
-import { Headphones, Mic, Reply, RotateCw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { BookHeart, Headphones, Mic, Reply, RotateCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
@@ -233,6 +233,22 @@ export function VoiceMessageCard({
           defaultTarget={viewerLanguage}
           onTranslated={(lang) => setSelectedLang(lang)}
         />
+        {message.originalTranscript ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-11 text-ink-soft hover:text-ink"
+            onClick={() => {
+              service
+                .proposeMemoryFromMessage(message.id)
+                .then(() => toast.success("Saved as pending memory — review & approve in Family Memories"))
+                .catch((err: unknown) => toast.error("Could not save memory", { description: friendlyError(err) }));
+            }}
+          >
+            <BookHeart aria-hidden="true" />
+            Save memory
+          </Button>
+        ) : null}
         <ReactionBar
           messageId={message.id}
           conversationId={message.conversationId}

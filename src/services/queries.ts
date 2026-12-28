@@ -103,3 +103,29 @@ export const threeGenActivityQuery = (activityId: string) =>
     queryKey: ["three-generation", activityId],
     queryFn: () => service.getThreeGenActivity(activityId),
   });
+
+export const memoriesQuery = (
+  circleId: string,
+  opts?: { category?: string; approvalStatus?: string; visibility?: string },
+) =>
+  queryOptions({
+    queryKey: ["memories", circleId, opts?.category ?? "all", opts?.approvalStatus ?? "all", opts?.visibility ?? "all"],
+    queryFn: () =>
+      service.listMemories(circleId, {
+        ...(opts?.category ? { category: opts.category as never } : {}),
+        ...(opts?.approvalStatus ? { approvalStatus: opts.approvalStatus as never } : {}),
+        ...(opts?.visibility ? { visibility: opts.visibility as never } : {}),
+      }),
+  });
+
+export const chatSessionsQuery = (circleId: string) =>
+  queryOptions({
+    queryKey: ["chat-sessions", circleId],
+    queryFn: () => service.listChatSessions(circleId),
+  });
+
+export const chatSessionQuery = (sessionId: string) =>
+  queryOptions({
+    queryKey: ["chat-session", sessionId],
+    queryFn: () => service.getChatSession(sessionId),
+  });

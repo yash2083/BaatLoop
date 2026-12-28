@@ -795,4 +795,63 @@ export const mockService: BaatLoopService = {
       byModel: [],
     };
   },
+
+  async listMemories() {
+    return [];
+  },
+  async getMemory() {
+    throw new Error("Connect the backend for live Family Memories.");
+  },
+  async createMemory() {
+    throw new Error("Connect the backend for live Family Memories.");
+  },
+  async extractMemory() {
+    throw new Error("Connect the backend for live memory extraction.");
+  },
+  async updateMemory() {
+    throw new Error("Connect the backend for live Family Memories.");
+  },
+  async approveMemory() {
+    throw new Error("Connect the backend for live Family Memories.");
+  },
+  async deleteMemory() {
+    throw new Error("Connect the backend for live Family Memories.");
+  },
+  async searchMemories() {
+    return [];
+  },
+  async proposeMemoryFromMessage() {
+    throw new Error("Connect the backend to save memories.");
+  },
+  async proposeMemoryFromDocument() {
+    throw new Error("Connect the backend to save document memories.");
+  },
+
+  async listChatSessions() {
+    return [];
+  },
+  async createChatSession(input) {
+    return {
+      id: id("chat"),
+      circleId: input.circleId,
+      title: input.title ?? "New conversation",
+      selectedLanguage: input.selectedLanguage ?? "en-IN",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      messages: [],
+    };
+  },
+  async getChatSession() {
+    throw new Error("Connect the backend for Ask BaatLoop.");
+  },
+  async deleteChatSession() {},
+  async sendChatMessage() {
+    throw new Error("Connect the backend for Ask BaatLoop.");
+  },
+  async sendVoiceChatQuery() {
+    throw new Error("Connect the backend for voice queries.");
+  },
+  async confirmChatAction() {
+    throw new Error("Connect the backend to confirm actions.");
+  },
 };

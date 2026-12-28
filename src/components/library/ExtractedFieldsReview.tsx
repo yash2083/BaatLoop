@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Sparkle, Trash2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { BookHeart, Loader2, Sparkle, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
@@ -103,8 +104,32 @@ export function ExtractedFieldsReview({ document, onDone }: { document: FamilyDo
 
       {document.parsedText ? (
         <section className="rounded-xl border border-border bg-surface-warm p-3.5" aria-label="Use this document in BaatLoop">
-          <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">Turn this story into</p>
+          <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">Use this document</p>
           <div className="mt-2 flex flex-wrap gap-2">
+            <Button asChild size="sm">
+              <Link to="/app/ask" search={{ documentId: document.id }}>
+                <Sparkles aria-hidden="true" />
+                Chat with this document
+              </Link>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="bg-card"
+              onClick={() => {
+                service
+                  .proposeMemoryFromDocument(document.id)
+                  .then(() => {
+                    void queryClient.invalidateQueries({ queryKey: ["memories", document.circleId] });
+                    toast.success("Proposed a pending memory — review it in Family Memories");
+                  })
+                  .catch((err) => toast.error("Could not extract memory", { description: friendlyError(err) }));
+              }}
+            >
+              <BookHeart aria-hidden="true" />
+              Save to Family Memory
+            </Button>
             <Button
               type="button"
               variant="outline"

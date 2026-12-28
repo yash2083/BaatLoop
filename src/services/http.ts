@@ -3,7 +3,15 @@
  * Used automatically once VITE_API_BASE_URL is set.
  */
 import { apiRequest, apiUpload, resolveApiUrl } from "@/lib/api/client";
-import type { AudioVariantResult, ConversationMessage, FamilyQuest, ThreeGenActivity } from "@/types";
+import type {
+  AudioVariantResult,
+  ChatMessage,
+  ChatSession,
+  ConversationMessage,
+  FamilyMemory,
+  FamilyQuest,
+  ThreeGenActivity,
+} from "@/types";
 import type { BaatLoopService } from "./types";
 
 const V1 = "/api/v1";
@@ -40,6 +48,18 @@ function hydrateMessageUrls(msg: ConversationMessage): ConversationMessage {
       audioUrl: resolveApiUrl(t.audioUrl),
     })),
   };
+}
+
+function hydrateMemoryUrls(mem: FamilyMemory): FamilyMemory {
+  return { ...mem, sourceAudioUrl: resolveApiUrl(mem.sourceAudioUrl) };
+}
+
+function hydrateChatMessageUrls(msg: ChatMessage): ChatMessage {
+  return { ...msg, audioUrl: resolveApiUrl(msg.audioUrl) };
+}
+
+function hydrateChatSessionUrls(s: ChatSession): ChatSession {
+  return { ...s, messages: (s.messages ?? []).map(hydrateChatMessageUrls) };
 }
 
 export const httpService: BaatLoopService = {
@@ -264,4 +284,57 @@ export const httpService: BaatLoopService = {
       body: { modelId, testCaseId, input },
     }),
   getUsageSummary: () => apiRequest(`${V1}/dev/usage`),
+
+  listMemories: async (circleId, opts) => {
+    const q = new URLSearchParams({ circleId });
+    if (opts?.category) q.set("category", opts.category);
+    if (opts?.memoryType) q.set("memoryType", opts.memoryType);
+    if (opts?.approvalStatus) q.set("approvalStatus", opts.approvalStatus);
+    if (opts?.visibility) q.set("visibility", opts.visibility);
+    const rows = await apiRequest<FamilyMemory[]>(`${V1}/memories?${q.toString()}`);
+    return rows.map(hydrateMemoryUrls);
+  },
+  getMemory: async (memoryId) => hydrateMemoryUrls(await apiRequest<FamilyMemory>(`${V1}/memories/${memoryId}`)),
+  createMemory: async (input) =>
+    hydrateMemoryUrls(await apiRequest<FamilyMemory>(`${V1}/memories`, { method: "POST", body: input })),
+  extractMemory: async (input) =>
+    hydrateMemoryUrls(await apiRequest<FamilyMemory>(`${V1}/memories/extract`, { method: "POST", body: input })),
+  updateMemory: async (memoryId, patch) =>
+    hydrateMemoryUrls(await apiRequest<FamilyMemory>(`${V1}/memories/${memoryId}`, { method: "PATCH", body: patch })),
+  approveMemory: async (memoryId, decision, opts) =>
+    hydrateMemoryUrls(
+      await apiRequest<FamilyMemory>(`${V1}/memories/${memoryId}/approve`, {
+        method: "POST",
+        body: { decision, ...opts },
+      }),
+    ),
+  deleteMemory: (memoryId) => apiRequest(`${V1}/memories/${memoryId}`, { method: "DELETE" }),
+  searchMemories: (input) => apiRequest(`${V1}/memories/search`, { method: "POST", body: input }),
+  proposeMemoryFromMessage: async (messageId) =>
+    hydrateMemoryUrls(await apiRequest<FamilyMemory>(`${V1}/messages/${messageId}/propose-memory`, { method: "POST" })),
+  proposeMemoryFromDocument: async (documentId) =>
+    hydrateMemoryUrls(await apiRequest<FamilyMemory>(`${V1}/documents/${documentId}/propose-memory`, { method: "POST" })),
+
+  listChatSessions: async (circleId) => {
+    const rows = await apiRequest<ChatSession[]>(`${V1}/chat/sessions?circleId=${encodeURIComponent(circleId)}`);
+    return rows.map(hydrateChatSessionUrls);
+  },
+  createChatSession: async (input) =>
+    hydrateChatSessionUrls(await apiRequest<ChatSession>(`${V1}/chat/sessions`, { method: "POST", body: input })),
+  getChatSession: async (sessionId) =>
+    hydrateChatSessionUrls(await apiRequest<ChatSession>(`${V1}/chat/sessions/${sessionId}`)),
+  deleteChatSession: (sessionId) => apiRequest(`${V1}/chat/sessions/${sessionId}`, { method: "DELETE" }),
+  sendChatMessage: async (sessionId, input) =>
+    hydrateChatMessageUrls(
+      await apiRequest<ChatMessage>(`${V1}/chat/sessions/${sessionId}/messages`, { method: "POST", body: input }),
+    ),
+  sendVoiceChatQuery: async (input) => {
+    const form = new FormData();
+    form.append("sessionId", input.sessionId);
+    if (input.languageCode) form.append("languageCode", input.languageCode);
+    form.append("speakReply", String(input.speakReply ?? true));
+    form.append("audio", input.audio, "ask-query.webm");
+    return hydrateChatMessageUrls(await apiUpload<ChatMessage>(`${V1}/chat/voice-query`, form));
+  },
+  confirmChatAction: (input) => apiRequest(`${V1}/chat/actions/confirm`, { method: "POST", body: input }),
 };

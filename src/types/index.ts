@@ -193,6 +193,10 @@ export interface FamilyDocument {
   parsedText?: string | null;
   extracted?: ExtractedFields | null;
   reviewed: boolean;
+  visibility?: MemoryVisibility;
+  extractionStatus?: string;
+  pageCount?: number | null;
+  summary?: string | null;
 }
 
 export interface UserSettings {
@@ -452,6 +456,7 @@ export interface FamilyQuest {
   createdByModel?: string | null;
   sourceConversationId?: string | null;
   sourceActivityId?: string | null;
+  sourceMemoryIds?: string[];
   participants: QuestParticipant[];
   responses: QuestResponse[];
   myStatus: string;
@@ -540,4 +545,116 @@ export interface ThreeGenActivity {
   roundtable?: FamilyRoundtable | null;
   createdAt: string;
   completedAt?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// BaatLoop v4.0: Family Memory Engine, Hybrid RAG & Ask BaatLoop Chatbot
+// ---------------------------------------------------------------------------
+export type MemoryType = "episodic" | "semantic" | "procedural";
+export type MemoryCategory = "recipe" | "tradition" | "story" | "event" | "person" | "fact" | "document" | "other";
+export type MemoryVisibility = "private" | "selected" | "circle";
+export type MemoryApprovalStatus = "pending" | "approved" | "rejected";
+
+export interface MemoryFact {
+  field: string;
+  value: string;
+  sourceQuote: string;
+}
+
+export interface MemoryRevision {
+  id: string;
+  revisionNumber: number;
+  previousTitle: string;
+  newTitle: string;
+  previousContent: string;
+  newContent: string;
+  modifiedBy?: string | null;
+  changedAt: string;
+}
+
+export interface FamilyMemory {
+  id: string;
+  circleId: string;
+  sourceId?: string | null;
+  sourceType: string;
+  sourceTitle?: string | null;
+  sourceAudioUrl?: string | null;
+  title: string;
+  content: string;
+  facts: MemoryFact[];
+  memoryType: MemoryType;
+  category: MemoryCategory;
+  contributorId: string;
+  contributorName: string;
+  originalLanguage: string;
+  visibility: MemoryVisibility;
+  approvalStatus: MemoryApprovalStatus;
+  confidence: number;
+  isActive: boolean;
+  isOutdated: boolean;
+  revisionNumber: number;
+  permittedUserIds: string[];
+  revisions: MemoryRevision[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemoryCitation {
+  chunkId: string;
+  memoryId?: string | null;
+  documentId?: string | null;
+  sourceId?: string | null;
+  title: string;
+  snippet: string;
+  category: string;
+  sourceType: string;
+  contributorName: string;
+  originalLanguage: string;
+  pageNumber?: number | null;
+  isOutdated?: boolean;
+  score: number;
+  createdAt: string;
+}
+
+export interface ChatActionPreview {
+  actionId: string;
+  actionType: "create_family_quest" | "propose_memory" | "create_three_generations_activity";
+  title: string;
+  summary: string;
+  payload: Record<string, unknown>;
+}
+
+export interface ChatMessage {
+  id: string;
+  sessionId: string;
+  role: "user" | "assistant";
+  content: string;
+  audioUrl?: string | null;
+  audioDurationSec?: number | null;
+  responseLanguage: string;
+  evidenceStatus: string;
+  sourceMemories: MemoryCitation[];
+  supportingDocuments: MemoryCitation[];
+  suggestedQuestions: string[];
+  suggestedActions: ChatActionPreview[];
+  ttsUnavailableReason?: string | null;
+  createdAt: string;
+}
+
+export interface ChatSession {
+  id: string;
+  circleId: string;
+  title: string;
+  selectedLanguage: string;
+  documentId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  messages: ChatMessage[];
+}
+
+export interface ChatActionConfirmResult {
+  actionType: string;
+  createdId: string;
+  title: string;
+  redirectTo: string;
 }

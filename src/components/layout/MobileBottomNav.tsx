@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Compass, Home, MessageCircle, Sparkles, Users } from "lucide-react";
+import { BookHeart, Compass, Home, Sparkles, Users } from "lucide-react";
 
 const itemClass =
   "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold text-ink-soft transition-colors duration-150";
@@ -19,21 +19,21 @@ export function MobileBottomNav() {
           </Link>
         </li>
         <li>
-          <Link to="/app/conversations" className={itemClass} activeProps={active}>
-            <MessageCircle className="size-5" aria-hidden="true" />
-            Chats
+          <Link to="/app/ask" className={itemClass} activeProps={active}>
+            <Sparkles className="size-5" aria-hidden="true" />
+            Ask
+          </Link>
+        </li>
+        <li>
+          <Link to="/app/memories" className={itemClass} activeProps={active}>
+            <BookHeart className="size-5" aria-hidden="true" />
+            Memories
           </Link>
         </li>
         <li>
           <Link to="/app/quests" className={itemClass} activeProps={active}>
             <Compass className="size-5" aria-hidden="true" />
             Quests
-          </Link>
-        </li>
-        <li>
-          <Link to="/app/three-generations" className={itemClass} activeProps={active}>
-            <Sparkles className="size-5" aria-hidden="true" />
-            3 Gen
           </Link>
         </li>
         <li>

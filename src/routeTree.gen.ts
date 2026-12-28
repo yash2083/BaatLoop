@@ -15,10 +15,12 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAdminRouteImport } from './routes/app.admin'
+import { Route as AppAskRouteImport } from './routes/app.ask'
 import { Route as AppChallengeRouteImport } from './routes/app.challenge'
 import { Route as AppFamilyRouteImport } from './routes/app.family'
 import { Route as AppHomeRouteImport } from './routes/app.home'
 import { Route as AppLibraryRouteImport } from './routes/app.library'
+import { Route as AppMemoriesRouteImport } from './routes/app.memories'
 import { Route as AppQuestsRouteImport } from './routes/app.quests'
 import { Route as AppRecordRouteImport } from './routes/app.record'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
@@ -59,6 +61,11 @@ const AppAdminRoute = AppAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAskRoute = AppAskRouteImport.update({
+  id: '/ask',
+  path: '/ask',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppChallengeRoute = AppChallengeRouteImport.update({
   id: '/challenge',
   path: '/challenge',
@@ -77,6 +84,11 @@ const AppHomeRoute = AppHomeRouteImport.update({
 const AppLibraryRoute = AppLibraryRouteImport.update({
   id: '/library',
   path: '/library',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMemoriesRoute = AppMemoriesRouteImport.update({
+  id: '/memories',
+  path: '/memories',
   getParentRoute: () => AppRoute,
 } as any)
 const AppQuestsRoute = AppQuestsRouteImport.update({
@@ -131,10 +143,12 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/onboarding': typeof OnboardingRoute
   '/app/admin': typeof AppAdminRoute
+  '/app/ask': typeof AppAskRoute
   '/app/challenge': typeof AppChallengeRoute
   '/app/family': typeof AppFamilyRoute
   '/app/home': typeof AppHomeRoute
   '/app/library': typeof AppLibraryRoute
+  '/app/memories': typeof AppMemoriesRoute
   '/app/quests': typeof AppQuestsRoute
   '/app/record': typeof AppRecordRoute
   '/app/settings': typeof AppSettingsRoute
@@ -151,10 +165,12 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/onboarding': typeof OnboardingRoute
   '/app/admin': typeof AppAdminRoute
+  '/app/ask': typeof AppAskRoute
   '/app/challenge': typeof AppChallengeRoute
   '/app/family': typeof AppFamilyRoute
   '/app/home': typeof AppHomeRoute
   '/app/library': typeof AppLibraryRoute
+  '/app/memories': typeof AppMemoriesRoute
   '/app/quests': typeof AppQuestsRoute
   '/app/record': typeof AppRecordRoute
   '/app/settings': typeof AppSettingsRoute
@@ -173,10 +189,12 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/onboarding': typeof OnboardingRoute
   '/app/admin': typeof AppAdminRoute
+  '/app/ask': typeof AppAskRoute
   '/app/challenge': typeof AppChallengeRoute
   '/app/family': typeof AppFamilyRoute
   '/app/home': typeof AppHomeRoute
   '/app/library': typeof AppLibraryRoute
+  '/app/memories': typeof AppMemoriesRoute
   '/app/quests': typeof AppQuestsRoute
   '/app/record': typeof AppRecordRoute
   '/app/settings': typeof AppSettingsRoute
@@ -196,10 +214,12 @@ export interface FileRouteTypes {
     | '/auth'
     | '/onboarding'
     | '/app/admin'
+    | '/app/ask'
     | '/app/challenge'
     | '/app/family'
     | '/app/home'
     | '/app/library'
+    | '/app/memories'
     | '/app/quests'
     | '/app/record'
     | '/app/settings'
@@ -216,10 +236,12 @@ export interface FileRouteTypes {
     | '/auth'
     | '/onboarding'
     | '/app/admin'
+    | '/app/ask'
     | '/app/challenge'
     | '/app/family'
     | '/app/home'
     | '/app/library'
+    | '/app/memories'
     | '/app/quests'
     | '/app/record'
     | '/app/settings'
@@ -237,10 +259,12 @@ export interface FileRouteTypes {
     | '/auth'
     | '/onboarding'
     | '/app/admin'
+    | '/app/ask'
     | '/app/challenge'
     | '/app/family'
     | '/app/home'
     | '/app/library'
+    | '/app/memories'
     | '/app/quests'
     | '/app/record'
     | '/app/settings'
@@ -306,6 +330,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/ask': {
+      id: '/app/ask'
+      path: '/ask'
+      fullPath: '/app/ask'
+      preLoaderRoute: typeof AppAskRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/challenge': {
       id: '/app/challenge'
       path: '/challenge'
@@ -332,6 +363,13 @@ declare module '@tanstack/react-router' {
       path: '/library'
       fullPath: '/app/library'
       preLoaderRoute: typeof AppLibraryRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/memories': {
+      id: '/app/memories'
+      path: '/memories'
+      fullPath: '/app/memories'
+      preLoaderRoute: typeof AppMemoriesRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/quests': {
@@ -402,10 +440,12 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppAdminRoute: typeof AppAdminRoute
+  AppAskRoute: typeof AppAskRoute
   AppChallengeRoute: typeof AppChallengeRoute
   AppFamilyRoute: typeof AppFamilyRoute
   AppHomeRoute: typeof AppHomeRoute
   AppLibraryRoute: typeof AppLibraryRoute
+  AppMemoriesRoute: typeof AppMemoriesRoute
   AppQuestsRoute: typeof AppQuestsRoute
   AppRecordRoute: typeof AppRecordRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -418,10 +458,12 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAdminRoute: AppAdminRoute,
+  AppAskRoute: AppAskRoute,
   AppChallengeRoute: AppChallengeRoute,
   AppFamilyRoute: AppFamilyRoute,
   AppHomeRoute: AppHomeRoute,
   AppLibraryRoute: AppLibraryRoute,
+  AppMemoriesRoute: AppMemoriesRoute,
   AppQuestsRoute: AppQuestsRoute,
   AppRecordRoute: AppRecordRoute,
   AppSettingsRoute: AppSettingsRoute,

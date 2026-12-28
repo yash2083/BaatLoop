@@ -8,8 +8,8 @@ import { pageMeta } from "@/lib/seo";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: pageMeta(
-      "BaatLoop — Make Every Conversation Count",
-      "An AI-powered multilingual family connection platform with Conversation Relay, Family Quests, and Three Generations.",
+      "BaatLoop — Your family's memories. One intelligent conversation.",
+      "AI-powered multilingual family memory engine, Ask BaatLoop RAG chatbot, Family Quests, Conversation Relay, and Three Generations.",
     ),
   }),
   component: Landing,
@@ -19,20 +19,20 @@ const FEATURES = [
   {
     id: "speak",
     icon: Mic,
-    title: "Conversation Relay",
-    body: "Exchange voice notes across Indian languages with original audio preserved, AI follow-ups, and Pass the Conversation.",
+    title: "Family Memory & Ask BaatLoop",
+    body: "Save recipes, stories, voice notes, and documents. Ask questions across Indian languages and get cited, grounded answers.",
   },
   {
     id: "understand",
     icon: Compass,
-    title: "Family Quests",
-    body: "Daily and weekly activities that turn childhood stories, recipes and traditions into shared moments.",
+    title: "Family Quests & Documents",
+    body: "Turn saved recipes and family stories into shared quests, or upload scanned letters and recipes to chat with every page.",
   },
   {
     id: "continue",
     icon: Users,
-    title: "Three Generations",
-    body: "One question, multiple perspectives — compare answers side by side and listen to a Family Roundtable recap.",
+    title: "Relay & Three Generations",
+    body: "Exchange multilingual voice messages, compare perspectives across generations, and listen to AI-narrated Family Roundtables.",
   },
 ] as const;
 
@@ -121,10 +121,10 @@ function Landing() {
         <section className="mx-auto grid max-w-[1280px] items-center gap-10 px-4 pt-8 pb-14 sm:px-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16 lg:px-9 lg:pt-16 lg:pb-24">
           <div>
             <p className="text-sm font-semibold tracking-wide text-terracotta-dark uppercase">
-              Conversation Relay · Family Quests · Three Generations
+              Family Memory Engine · Ask BaatLoop · Quests · Relay · 3 Gen
             </p>
-            <h1 className="mt-3 text-[40px] leading-[1.05] font-extrabold text-balance text-ink sm:text-6xl">
-              Make Every Conversation Count.
+            <h1 className="mt-3 text-[38px] leading-[1.06] font-extrabold text-balance text-ink sm:text-[54px]">
+              Your family's memories. One intelligent conversation.
             </h1>
             <p className="mt-5 max-w-xl text-lg text-pretty text-ink-soft">
               Keep family conversations going across Indian languages, share small daily quests, and discover three

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { BookOpenText, CalendarHeart, Compass, Loader2, Mic, RefreshCw, Sparkles, UserPlus, Users } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { BookHeart, BookOpenText, CalendarHeart, Compass, Loader2, Mic, RefreshCw, Send, Sparkles, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { ChallengeProgress } from "@/components/challenge/ChallengeProgress";
 import { ConversationListItem } from "@/components/conversation/ConversationListItem";
@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 import { RouteError, RoutePending } from "@/components/feedback/RouteStates";
 import { CircleSwitcher } from "@/components/layout/CircleSwitcher";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getSession, useSession } from "@/features/session/session";
 import { useActiveCircle } from "@/hooks/use-circle";
@@ -20,6 +21,7 @@ import {
   challengeQuery,
   conversationsQuery,
   membersQuery,
+  memoriesQuery,
   profileQuery,
   promptQuery,
   questsDashboardQuery,
@@ -69,6 +71,9 @@ function HomePage() {
   const { data: challenge } = useSuspenseQuery(challengeQuery(circleId));
   const questsDash = useQuery({ ...questsDashboardQuery(circleId), enabled: Boolean(circleId) });
   const threeGenList = useQuery({ ...threeGenActivitiesQuery(circleId), enabled: Boolean(circleId) });
+  const memList = useQuery({ ...memoriesQuery(circleId, { approvalStatus: "approved" }), enabled: Boolean(circleId) });
+  const navigate = useNavigate();
+  const [askInput, setAskInput] = useState("");
   const [promptIndex, setPromptIndex] = useState(0);
   const prompt = useQuery({ ...promptQuery(circleId, promptIndex), placeholderData: keepPreviousData });
   const aiPrompt = useMutation({ mutationFn: () => service.generateDailyPrompt(circleId) });
@@ -120,6 +125,43 @@ function HomePage() {
               <FamilyAvatarGroup names={names} size="md" />
             </div>
             {circles.length > 1 ? <CircleSwitcher className="mt-4 md:hidden" /> : null}
+          </section>
+
+          <section className="card-surface p-4 sm:p-5" aria-label="Ask BaatLoop">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
+                <Sparkles className="size-4 text-terracotta-dark" aria-hidden="true" />
+                Ask BaatLoop
+              </h2>
+              <Link to="/app/memories" className="text-xs font-semibold text-terracotta-dark underline-offset-4 hover:underline">
+                {memList.data
+                  ? `${memList.data.length} saved ${memList.data.length === 1 ? "memory" : "memories"}`
+                  : "Family Memories"}
+              </Link>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Ask about recipes, traditions, childhood stories, or uploaded documents across languages.
+            </p>
+            <form
+              className="mt-3 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!askInput.trim()) return;
+                void navigate({ to: "/app/ask", search: { q: askInput.trim() } });
+              }}
+            >
+              <Input
+                id="home-ask-input"
+                aria-label="Ask BaatLoop a question"
+                placeholder="e.g. What recipes has our family saved?"
+                value={askInput}
+                onChange={(e) => setAskInput(e.target.value)}
+              />
+              <Button type="submit" disabled={!askInput.trim()}>
+                <Send aria-hidden="true" />
+                Ask
+              </Button>
+            </form>
           </section>
 
           <section className="rounded-2xl border border-ochre/60 bg-ochre-soft p-5 sm:p-7" aria-labelledby="prompt-title">
@@ -248,6 +290,30 @@ function HomePage() {
             )}
             <Button asChild variant="outline" className="mt-4 w-full">
               <Link to="/app/family">See everyone</Link>
+            </Button>
+          </section>
+
+          <section className="card-surface p-4 sm:p-5" aria-labelledby="memories-home-title">
+            <h2 id="memories-home-title" className="flex items-center gap-2 text-lg font-bold text-ink">
+              <BookHeart className="size-4 text-terracotta-dark" aria-hidden="true" />
+              Family Memories
+            </h2>
+            {memList.data && memList.data.length > 0 ? (
+              <ul className="mt-2.5 space-y-2">
+                {memList.data.slice(0, 2).map((m) => (
+                  <li key={m.id} className="rounded-xl bg-surface-warm p-2.5 text-sm">
+                    <p className="truncate font-semibold text-ink">{m.title}</p>
+                    <p className="text-xs text-meta">by {m.contributorName} · {m.category}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-sm text-muted-foreground">
+                Preserve recipes, traditions, and stories so Ask BaatLoop can cite them anytime.
+              </p>
+            )}
+            <Button asChild variant="outline" className="mt-4 w-full">
+              <Link to="/app/memories">Open Family Memories</Link>
             </Button>
           </section>
 

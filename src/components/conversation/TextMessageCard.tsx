@@ -1,4 +1,4 @@
-import { ChevronDown, Languages, Paperclip, Reply } from "lucide-react";
+import { BookHeart, ChevronDown, Languages, Paperclip, Reply } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
@@ -163,6 +163,20 @@ export function TextMessageCard({
             setOpen(true);
           }}
         />
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-11 text-ink-soft hover:text-ink"
+          onClick={() => {
+            service
+              .proposeMemoryFromMessage(message.id)
+              .then(() => toast.success("Saved as pending memory — review & approve in Family Memories"))
+              .catch((err: unknown) => toast.error("Could not save memory", { description: friendlyError(err) }));
+          }}
+        >
+          <BookHeart aria-hidden="true" />
+          Save memory
+        </Button>
         <ReactionBar
           messageId={message.id}
           conversationId={message.conversationId}

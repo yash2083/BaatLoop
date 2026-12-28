@@ -3,6 +3,9 @@ import type {
   AudioVariantResult,
   CallerPhoneStatus,
   Challenge,
+  ChatActionConfirmResult,
+  ChatMessage,
+  ChatSession,
   CircleAdminSettings,
   CircleRole,
   Conversation,
@@ -15,12 +18,19 @@ import type {
   FamilyMember,
   FamilyMemberCallSettings,
   FamilyMemberCallSettingsPatch,
+  FamilyMemory,
   FamilyQuest,
   FollowUpSuggestion,
   GenerationLabel,
   Invite,
   InvitePreview,
   LanguageCode,
+  MemoryApprovalStatus,
+  MemoryCategory,
+  MemoryCitation,
+  MemoryFact,
+  MemoryType,
+  MemoryVisibility,
   MessageReaction,
   MessageTranslation,
   ModelInfo,
@@ -199,4 +209,68 @@ export interface BaatLoopService {
   listModels(): Promise<ModelInfo[]>;
   runModelTest(modelId: string, testCaseId: string, input: string): Promise<ModelRunResult>;
   getUsageSummary(): Promise<UsageSummary>;
+
+  // BaatLoop v4.0: Family Memory Engine, RAG Search, Document Q&A & Ask BaatLoop
+  listMemories(
+    circleId: string,
+    opts?: { category?: MemoryCategory; memoryType?: MemoryType; approvalStatus?: MemoryApprovalStatus; visibility?: MemoryVisibility },
+  ): Promise<FamilyMemory[]>;
+  getMemory(memoryId: string): Promise<FamilyMemory>;
+  createMemory(input: {
+    circleId: string;
+    title: string;
+    content: string;
+    memoryType?: MemoryType;
+    category?: MemoryCategory;
+    originalLanguage?: string;
+    visibility?: MemoryVisibility;
+    permittedUserIds?: string[];
+    facts?: MemoryFact[];
+    approveImmediately?: boolean;
+  }): Promise<FamilyMemory>;
+  extractMemory(input: {
+    circleId: string;
+    sourceType: string;
+    sourceRefId?: string;
+    text: string;
+    title?: string;
+    originalLanguage?: string;
+    visibility?: MemoryVisibility;
+  }): Promise<FamilyMemory>;
+  updateMemory(
+    memoryId: string,
+    patch: {
+      title?: string;
+      content?: string;
+      memoryType?: MemoryType;
+      category?: MemoryCategory;
+      visibility?: MemoryVisibility;
+      permittedUserIds?: string[];
+      isOutdated?: boolean;
+    },
+  ): Promise<FamilyMemory>;
+  approveMemory(
+    memoryId: string,
+    decision: "approve" | "reject",
+    opts?: { visibility?: MemoryVisibility; permittedUserIds?: string[] },
+  ): Promise<FamilyMemory>;
+  deleteMemory(memoryId: string): Promise<void>;
+  searchMemories(input: { circleId: string; query: string; topK?: number; category?: MemoryCategory; documentId?: string }): Promise<MemoryCitation[]>;
+  proposeMemoryFromMessage(messageId: string): Promise<FamilyMemory>;
+  proposeMemoryFromDocument(documentId: string): Promise<FamilyMemory>;
+
+  listChatSessions(circleId: string): Promise<ChatSession[]>;
+  createChatSession(input: { circleId: string; title?: string; selectedLanguage?: string; documentId?: string }): Promise<ChatSession>;
+  getChatSession(sessionId: string): Promise<ChatSession>;
+  deleteChatSession(sessionId: string): Promise<void>;
+  sendChatMessage(
+    sessionId: string,
+    input: { text: string; languageCode?: string; speakReply?: boolean; allowGeneralFallback?: boolean },
+  ): Promise<ChatMessage>;
+  sendVoiceChatQuery(input: { sessionId: string; audio: Blob; languageCode?: string; speakReply?: boolean }): Promise<ChatMessage>;
+  confirmChatAction(input: {
+    circleId: string;
+    actionType: "create_family_quest" | "propose_memory" | "create_three_generations_activity";
+    payload: Record<string, unknown>;
+  }): Promise<ChatActionConfirmResult>;
 }
