@@ -73,12 +73,18 @@ class FamilyMemberCallSettingsPatch(CamelModel):
     allow_recording: bool | None = None
 
 
+class FamilyMemberProfilePatch(CamelModel):
+    relationship: str | None = Field(default=None, max_length=64)
+    generation_label: Literal["grandparent", "parent", "young_adult", "child", "other"] | None = None
+
+
 class FamilyMemberOut(CamelModel):
     id: str
     member_record_id: str | None = None
     display_name: str
     avatar_url: str | None = None
     relationship: str | None = None
+    generation_label: str | None = None
     preferred_language: str
     role: CircleRole
     last_active_at: str
@@ -135,6 +141,16 @@ class MessageTranslationOut(CamelModel):
     audio_duration_sec: int | None = None
 
 
+class ReactionOut(CamelModel):
+    emoji: str
+    count: int
+    reacted_by_me: bool
+
+
+class ReactionIn(CamelModel):
+    reaction: str = Field(min_length=1, max_length=16)
+
+
 class ConversationMessageOut(CamelModel):
     id: str
     conversation_id: str
@@ -147,6 +163,7 @@ class ConversationMessageOut(CamelModel):
     original_transcript: str | None = None
     source_language: str | None = None
     translations: list[MessageTranslationOut] = Field(default_factory=list)
+    reactions: list[ReactionOut] = Field(default_factory=list)
     processing_status: MessageProcessingStatus
     failed_steps: list[FailedStep] = Field(default_factory=list)
     created_at: str
@@ -163,13 +180,21 @@ class ConversationOut(CamelModel):
     id: str
     circle_id: str
     title: str
+    conversation_type: str = "general"
+    status: str = "active"
+    linked_quest_id: str | None = None
+    linked_activity_id: str | None = None
     member_ids: list[str]
+    languages: list[str] = Field(default_factory=list)
     last_message: LastMessageOut | None = None
     unread_count: int = 0
+    unanswered: bool = False
 
 
 class ConversationCreateIn(CamelModel):
     title: str = Field(min_length=1, max_length=160)
+    conversation_type: Literal["general", "relay", "quest", "three_generations"] = "relay"
+    initial_prompt: str | None = Field(default=None, max_length=500)
 
 
 class TextMessageCreateIn(CamelModel):
@@ -428,3 +453,196 @@ class VoiceCallOut(CamelModel):
     initiated_at: str
     completed_at: str | None = None
     created_at: str
+
+
+# ---------------------------------------------------------------------------
+# BaatLoop v3.0: Relay Follow-ups, Family Quests, Three Generations
+# ---------------------------------------------------------------------------
+class FollowUpSuggestionOut(CamelModel):
+    suggestions: list[str]
+    best_pick: str
+    model_id: str
+    ranked_by: str
+
+
+class PassSuggestionOut(CamelModel):
+    suggested_member_id: str | None = None
+    suggested_member_name: str | None = None
+    relationship: str | None = None
+    reason: str
+    suggested_message: str | None = None
+    model_id: str
+
+
+class AddParticipantIn(CamelModel):
+    user_id: str = Field(min_length=1, max_length=128)
+
+
+QuestCategory = Literal[
+    "childhood_stories",
+    "family_traditions",
+    "daily_connection",
+    "generational_learning",
+    "family_trivia",
+    "creativity_activities",
+]
+QuestType = Literal["daily", "weekly", "group", "individual"]
+QuestDifficulty = Literal["easy", "medium", "deep"]
+
+
+class QuestCreateIn(CamelModel):
+    title: str = Field(min_length=2, max_length=200)
+    description: str = Field(default="", max_length=800)
+    category: QuestCategory = "daily_connection"
+    instructions: list[str] = Field(default_factory=list)
+    difficulty: QuestDifficulty = "easy"
+    quest_type: QuestType = "daily"
+    due_date: str | None = None
+    points_reward: int = Field(default=20, ge=5, le=200)
+
+
+class QuestGenerateIn(CamelModel):
+    quest_type: QuestType = "daily"
+    category: QuestCategory | None = None
+    difficulty: QuestDifficulty = "easy"
+    source_conversation_id: str | None = None
+    source_activity_id: str | None = None
+    context_note: str | None = Field(default=None, max_length=400)
+
+
+class QuestResponseOut(CamelModel):
+    id: str
+    user_id: str
+    sender_name: str
+    text_response: str | None = None
+    audio_url: str | None = None
+    duration_sec: int | None = None
+    transcript: str | None = None
+    language_code: str
+    linked_conversation_id: str | None = None
+    created_at: str
+
+
+class QuestParticipantOut(CamelModel):
+    user_id: str
+    display_name: str
+    participation_status: str
+    completion_status: str
+    points_earned: int
+    completed_at: str | None = None
+
+
+class FamilyQuestOut(CamelModel):
+    id: str
+    circle_id: str
+    title: str
+    description: str
+    category: str
+    instructions: list[str]
+    difficulty: str
+    quest_type: str
+    status: str
+    due_date: str | None = None
+    points_reward: int
+    ai_generated: bool
+    created_by_model: str | None = None
+    source_conversation_id: str | None = None
+    source_activity_id: str | None = None
+    participants: list[QuestParticipantOut]
+    responses: list[QuestResponseOut]
+    my_status: str
+    created_at: str
+
+
+class QuestsDashboardOut(CamelModel):
+    quests: list[FamilyQuestOut]
+    collective_points: int
+    completed_count: int
+    weekly_streak: int
+    badges: list[str]
+
+
+ThreeGenCategory = Literal[
+    "childhood_memories",
+    "love_relationships",
+    "career_ambitions",
+    "happiness_and_life",
+    "family_traditions",
+    "technology_society",
+    "parenting_education",
+    "festivals_celebrations",
+    "life_lessons",
+    "dreams_aspirations",
+    "custom",
+]
+
+
+class ThreeGenCreateIn(CamelModel):
+    question: str = Field(min_length=4, max_length=400)
+    category: ThreeGenCategory = "happiness_and_life"
+    participant_user_ids: list[str] = Field(default_factory=list)
+    allow_partial_comparison: bool = True
+    source_conversation_id: str | None = None
+
+
+class GenerationParticipantOut(CamelModel):
+    user_id: str
+    display_name: str
+    relationship: str | None = None
+    generation_label: str | None = None
+    preferred_language: str
+    response_status: str
+
+
+class GenerationResponseOut(CamelModel):
+    id: str
+    user_id: str
+    display_name: str
+    relationship: str | None = None
+    generation_label: str | None = None
+    response_text: str | None = None
+    original_audio_url: str | None = None
+    duration_sec: int | None = None
+    transcript: str | None = None
+    original_language: str
+    translated_text: str | None = None
+    created_at: str
+
+
+class PerspectiveComparisonOut(CamelModel):
+    shared_themes: list[str]
+    differences: list[str]
+    highlights: list[str]
+    summary: str
+    suggested_followup_question: str | None = None
+    model_id: str
+    generated_at: str
+
+
+class FamilyRoundtableOut(CamelModel):
+    id: str
+    title: str
+    script: str
+    narration_audio_url: str | None = None
+    narration_language: str
+    narration_duration_sec: int | None = None
+    tts_model: str | None = None
+    status: str
+    next_quest_suggestion: str | None = None
+    created_at: str
+
+
+class ThreeGenActivityOut(CamelModel):
+    id: str
+    circle_id: str
+    question: str
+    category: str
+    status: str
+    allow_partial_comparison: bool
+    source_conversation_id: str | None = None
+    participants: list[GenerationParticipantOut]
+    responses: list[GenerationResponseOut]
+    comparison: PerspectiveComparisonOut | None = None
+    roundtable: FamilyRoundtableOut | None = None
+    created_at: str
+    completed_at: str | None = None

@@ -31,6 +31,7 @@ from app.schemas.api import (
     FamilyCircleOut,
     FamilyMemberCallSettingsOut,
     FamilyMemberOut,
+    FamilyMemberProfilePatch,
     MemberRolePatch,
 )
 from app.services.access import require_circle_admin, require_circle_member
@@ -187,6 +188,7 @@ async def list_members(
             display_name=prof.display_name or "Family member",
             avatar_url=None,
             relationship=fm.relationship,
+            generation_label=fm.generation_label,
             preferred_language=prof.preferred_spoken_language,
             role=fm.role,  # type: ignore[arg-type]
             last_active_at=fm.last_active_at.isoformat(),
@@ -229,6 +231,35 @@ async def update_member_role(
     if target.role == "owner" and body.role != "owner":
         raise ForbiddenError("Cannot demote the circle owner.")
     target.role = body.role
+    await db.commit()
+    return Response(status_code=204)
+
+
+@router.patch("/{circle_id}/members/{member_id}/profile", status_code=204)
+async def update_member_profile_meta(
+    circle_id: str,
+    member_id: str,
+    body: FamilyMemberProfilePatch,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    actor = await require_circle_member(db, circle_id, user.id)
+    res = await db.execute(
+        select(FamilyMember).where(
+            FamilyMember.circle_id == circle_id,
+            (FamilyMember.user_id == member_id) | (FamilyMember.id == member_id),
+            FamilyMember.status == "active",
+        )
+    )
+    target = res.scalar_one_or_none()
+    if target is None:
+        raise NotFoundError("Member not found.")
+    if target.user_id != user.id and actor.role not in ("owner", "admin"):
+        raise ForbiddenError("Only this member or a circle admin can update relationship or generation label.")
+    if body.relationship is not None:
+        target.relationship = body.relationship.strip() or None
+    if body.generation_label is not None:
+        target.generation_label = body.generation_label
     await db.commit()
     return Response(status_code=204)
 

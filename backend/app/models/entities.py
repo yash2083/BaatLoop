@@ -96,6 +96,7 @@ class FamilyMember(Base):
     role: Mapped[str] = mapped_column(CIRCLE_ROLE_ENUM, default="member")  # owner | admin | member
     status: Mapped[str] = mapped_column(MEMBER_STATUS_ENUM, default="active")  # invited | active | removed
     relationship: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    generation_label: Mapped[str | None] = mapped_column(String(32), nullable=True)  # grandparent | parent | young_adult | child | other
     joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -122,6 +123,10 @@ class Conversation(Base):
     id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(160))
+    conversation_type: Mapped[str] = mapped_column(String(32), default="general")
+    status: Mapped[str] = mapped_column(String(24), default="active")
+    linked_quest_id: Mapped[str | None] = mapped_column(UUIDString, nullable=True)
+    linked_activity_id: Mapped[str | None] = mapped_column(UUIDString, nullable=True)
     created_by: Mapped[str] = mapped_column(ForeignKey("profiles.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -430,3 +435,146 @@ class VoiceCallWebhookEvent(Base):
     event_hash: Mapped[str] = mapped_column(String(128), unique=True)
     status: Mapped[str] = mapped_column(String(32))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# BaatLoop v3.0: Family Quests & Three Generations
+# ---------------------------------------------------------------------------
+class FamilyQuest(Base):
+    __tablename__ = "family_quests"
+    __table_args__ = (Index("idx_family_quests_circle_created", "circle_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    category: Mapped[str] = mapped_column(String(40))
+    instructions: Mapped[list[str]] = mapped_column(JSON_DOC, default=list)
+    difficulty: Mapped[str] = mapped_column(String(20), default="easy")
+    quest_type: Mapped[str] = mapped_column(String(20), default="daily")
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    points_reward: Mapped[int] = mapped_column(Integer, default=20)
+    ai_generated: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_by_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    source_conversation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
+    )
+    source_activity_id: Mapped[str | None] = mapped_column(UUIDString, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class QuestParticipant(Base):
+    __tablename__ = "quest_participants"
+    __table_args__ = (UniqueConstraint("quest_id", "user_id", name="uq_quest_participant"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    quest_id: Mapped[str] = mapped_column(ForeignKey("family_quests.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    participation_status: Mapped[str] = mapped_column(String(20), default="joined")
+    completion_status: Mapped[str] = mapped_column(String(20), default="pending")
+    points_earned: Mapped[int] = mapped_column(Integer, default=0)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class QuestResponse(Base):
+    __tablename__ = "quest_responses"
+    __table_args__ = (Index("idx_quest_responses_quest_created", "quest_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    quest_id: Mapped[str] = mapped_column(ForeignKey("family_quests.id", ondelete="CASCADE"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    text_response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    duration_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
+    language_code: Mapped[str] = mapped_column(String(20), default="en-IN")
+    linked_conversation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ThreeGenerationsActivity(Base):
+    __tablename__ = "three_generations_activities"
+    __table_args__ = (Index("idx_three_gen_circle_created", "circle_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"))
+    question: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(40), default="happiness_and_life")
+    status: Mapped[str] = mapped_column(String(20), default="collecting")
+    allow_partial_comparison: Mapped[bool] = mapped_column(Boolean, default=True)
+    source_conversation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
+    )
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class GenerationParticipant(Base):
+    __tablename__ = "generation_participants"
+    __table_args__ = (UniqueConstraint("activity_id", "user_id", name="uq_gen_participant"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    activity_id: Mapped[str] = mapped_column(
+        ForeignKey("three_generations_activities.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    response_status: Mapped[str] = mapped_column(String(20), default="pending")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GenerationResponse(Base):
+    __tablename__ = "generation_responses"
+    __table_args__ = (UniqueConstraint("activity_id", "user_id", name="uq_gen_response"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    activity_id: Mapped[str] = mapped_column(
+        ForeignKey("three_generations_activities.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    response_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    duration_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
+    original_language: Mapped[str] = mapped_column(String(20), default="en-IN")
+    translations_json: Mapped[dict] = mapped_column(JSON_DOC, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PerspectiveComparison(Base):
+    __tablename__ = "perspective_comparisons"
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    activity_id: Mapped[str] = mapped_column(
+        ForeignKey("three_generations_activities.id", ondelete="CASCADE"), unique=True
+    )
+    shared_themes: Mapped[list[str]] = mapped_column(JSON_DOC, default=list)
+    differences: Mapped[list[str]] = mapped_column(JSON_DOC, default=list)
+    highlights: Mapped[list[str]] = mapped_column(JSON_DOC, default=list)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    suggested_followup_question: Mapped[str | None] = mapped_column(Text, nullable=True)
+    model_id: Mapped[str] = mapped_column(String(80), default="sarvam-105b")
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FamilyRoundtable(Base):
+    __tablename__ = "family_roundtables"
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    activity_id: Mapped[str] = mapped_column(
+        ForeignKey("three_generations_activities.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    script: Mapped[str] = mapped_column(Text)
+    narration_audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    narration_language: Mapped[str] = mapped_column(String(20), default="en-IN")
+    narration_duration_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tts_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="ready")
+    next_quest_suggestion: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

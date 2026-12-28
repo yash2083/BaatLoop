@@ -10,12 +10,13 @@ from app.models.entities import (
     FamilyMember,
     Message,
     MessageAudioVariant,
+    MessageReaction,
     MessageTranscript,
     MessageTranslation,
     Profile,
     UserSettings,
 )
-from app.schemas.api import ConversationMessageOut, MessageTranslationOut, SenderOut
+from app.schemas.api import ConversationMessageOut, MessageTranslationOut, ReactionOut, SenderOut
 from app.services.languages import language_label
 from app.services.sarvam.client import check_credit_reserve, record_job_run
 from app.services.sarvam.speech_to_text import SpeechToTextService
@@ -361,6 +362,7 @@ async def serialize_message(
     db: AsyncSession,
     msg: Message,
     storage: StorageService = storage_service,
+    viewer_id: str | None = None,
 ) -> ConversationMessageOut:
     sender = await db.get(Profile, msg.sender_id)
     transcript = (
@@ -404,6 +406,17 @@ async def serialize_message(
             )
         )
 
+    raw_reactions = (
+        await db.execute(select(MessageReaction).where(MessageReaction.message_id == msg.id))
+    ).scalars().all()
+    grouped_rx: dict[str, list[str]] = {}
+    for rx in raw_reactions:
+        grouped_rx.setdefault(rx.reaction, []).append(rx.user_id)
+    reactions_out = [
+        ReactionOut(emoji=emoji, count=len(uids), reacted_by_me=bool(viewer_id and viewer_id in uids))
+        for emoji, uids in grouped_rx.items()
+    ]
+
     original_url = (
         await storage.create_signed_url("message-audio", msg.original_audio_path)
         if msg.original_audio_path
@@ -426,6 +439,7 @@ async def serialize_message(
         original_transcript=transcript.transcript_text if transcript else None,
         source_language=msg.source_language,
         translations=tr_outs,
+        reactions=reactions_out,
         processing_status=msg.processing_status,  # type: ignore[arg-type]
         failed_steps=list(msg.failed_steps or []),  # type: ignore[arg-type]
         created_at=msg.created_at.isoformat(),

@@ -12,6 +12,7 @@ from app.db.session import get_db
 from app.models.entities import (
     Message,
     MessageAudioVariant,
+    MessageReaction,
     MessageTranscript,
     MessageTranslation,
     Profile,
@@ -22,6 +23,8 @@ from app.schemas.api import (
     ConversationMessageOut,
     DictateOut,
     MessageTranslationOut,
+    ReactionIn,
+    ReactionOut,
     TextMessageCreateIn,
     TranslateRequestIn,
 )
@@ -82,7 +85,7 @@ async def list_messages(
     if len(rows) > limit:
         response.headers["X-Next-Cursor"] = rows[limit - 1].id
         rows = rows[:limit]
-    return [await serialize_message(db, m) for m in rows]
+    return [await serialize_message(db, m, viewer_id=user.id) for m in rows]
 
 
 @router.post("/conversations/{conversation_id}/messages/text", response_model=ConversationMessageOut, status_code=201)
@@ -532,3 +535,30 @@ async def flag_translation(
     )
     await db.commit()
     return {"flagged": True, "messageId": msg.id, "languageCode": body.target_language}
+
+
+@router.post("/messages/{message_id}/reactions", response_model=list[ReactionOut])
+async def toggle_reaction(
+    message_id: str,
+    body: ReactionIn,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[ReactionOut]:
+    msg, _, _ = await require_message_member(db, message_id, user.id)
+    emoji = body.reaction.strip()
+    existing = (
+        await db.execute(
+            select(MessageReaction).where(
+                MessageReaction.message_id == msg.id,
+                MessageReaction.user_id == user.id,
+                MessageReaction.reaction == emoji,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        await db.delete(existing)
+    else:
+        db.add(MessageReaction(message_id=msg.id, user_id=user.id, reaction=emoji))
+    await db.commit()
+    serialized = await serialize_message(db, msg, viewer_id=user.id)
+    return serialized.reactions

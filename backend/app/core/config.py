@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     sarvam_v2_base_url: str = "https://api.sarvam.ai/v2"
 
     default_chat_model: str = "sarvam-105b"
+    interactive_chat_model: str = "sarvam-105b-conversations"
     default_stt_model: str = "saaras:v4"
     default_tts_model: str = "bulbul:v4-flash"
     default_translation_model: str = "mayura:v1"

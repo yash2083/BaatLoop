@@ -14,6 +14,11 @@ def strip_json_fence(text: str) -> str:
         lines = cleaned.splitlines()
         if len(lines) >= 2 and lines[-1].strip() == "```":
             cleaned = "\n".join(lines[1:-1]).strip()
+    if not cleaned.startswith("{") and not cleaned.startswith("["):
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            cleaned = cleaned[start : end + 1].strip()
     return cleaned
 
 
@@ -64,7 +69,7 @@ class ChatModelProvider:
             "deepseekv4.1-flash-1017-interactive",
             "qwen38-27b",
         }
-        effective_max_tokens = max(max_tokens, 1600) if chosen in reasoning_models else max_tokens
+        effective_max_tokens = max(max_tokens, 3000) if chosen in reasoning_models else max_tokens
         body: dict[str, Any] = {
             "model": chosen,
             "messages": messages,
