@@ -79,6 +79,7 @@ export interface VoiceUpload {
  * (FastAPI) implementations share this contract, so swapping is a one-line change.
  */
 export interface BaatLoopService {
+  signUpInstant(email: string, password: string): Promise<{ created: boolean; email: string }>;
   getProfile(): Promise<Profile>;
   updateProfile(patch: Partial<Omit<Profile, "id">>): Promise<Profile>;
 

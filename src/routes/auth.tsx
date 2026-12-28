@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { startSession } from "@/features/session/session";
+import { ApiError } from "@/lib/api/client";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { DEMO_MODE, service } from "@/services";
@@ -128,11 +129,26 @@ function AuthPage() {
       let expiresIn: number | undefined;
 
       if (hasSupabase) {
-        const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/auth?mode=login` : "";
-        const endpoint = signup
-          ? `${supabaseUrl}/auth/v1/signup${redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : ""}`
-          : `${supabaseUrl}/auth/v1/token?grant_type=password`;
-        const resp = await fetch(endpoint, {
+        if (signup) {
+          // Create the user pre-confirmed via the backend so sign-up never sends emails or hits Supabase's 2/hr SMTP limit.
+          try {
+            await service.signUpInstant(cleanEmail, password);
+          } catch (err) {
+            if (err instanceof ApiError && err.status === 409) {
+              setAuthError("An account with this email already exists. Switch to Sign in.");
+            } else if (err instanceof ApiError && err.status === 429) {
+              setAuthError("Too many sign-up attempts. Please wait a few minutes and try again.");
+            } else if (err instanceof ApiError && err.status === 503) {
+              setAuthError("Instant sign-up is temporarily unavailable. Please try again shortly.");
+            } else {
+              setAuthError("Could not create your account right now. Please try again.");
+            }
+            setBusy(false);
+            return;
+          }
+        }
+
+        const resp = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -149,22 +165,13 @@ function AuthPage() {
           error_description?: string;
           error_code?: string;
         };
-        if (!resp.ok) {
+        if (!resp.ok || !data.access_token) {
           setAuthError(
-            friendlyAuthError(resp.status, data.error_description ?? data.msg ?? "Could not sign in. Check your credentials.", data.error_code),
-          );
-          setBusy(false);
-          return;
-        }
-        if (!data.access_token) {
-          // Email confirmation is enabled in Supabase: signup succeeded, wait for user to verify.
-          if (signup) {
-            setAuthNotice("Account created! Check your email to confirm your address, then sign in.");
-            setBusy(false);
-            return;
-          }
-          setAuthError(
-            friendlyAuthError(resp.status, data.error_description ?? data.msg ?? "Could not sign in. Check your credentials.", data.error_code),
+            friendlyAuthError(
+              resp.status,
+              data.error_description ?? data.msg ?? "Could not sign in. Check your credentials.",
+              data.error_code,
+            ),
           );
           setBusy(false);
           return;

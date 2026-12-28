@@ -143,6 +143,10 @@ function hash(text: string): number {
 }
 
 export const mockService: BaatLoopService = {
+  async signUpInstant(email) {
+    await delay(120);
+    return { created: true, email };
+  },
   async getProfile() {
     await delay(120);
     return profile();
