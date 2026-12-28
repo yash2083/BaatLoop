@@ -218,7 +218,10 @@ function ThreeGenerationsPage() {
               >
                 <p className="line-clamp-2 text-sm font-bold text-ink">{a.question}</p>
                 <p className="mt-1 text-xs text-meta">
-                  {a.responses.length}/{Math.max(1, a.participants.length)} answered · {a.status}
+                  {a.responses.length}/{Math.max(1, a.participants.length)} answered ·{" "}
+                  {a.responses.length < 2 && a.responses.length >= a.participants.length
+                    ? "awaiting 2nd member"
+                    : a.status}
                 </p>
               </button>
             ))}
@@ -376,6 +379,11 @@ function ThreeGenerationsPage() {
                 <p className="text-xs text-meta">
                   Clearly labelled AI narrator (Bulbul v4 Flash) — never clones or imitates family members' voices.
                 </p>
+                {activity.responses.length < 2 ? (
+                  <p className="rounded-lg bg-surface-warm px-3 py-2 text-xs text-ink-soft">
+                    Share at least <strong>2 family responses</strong> to unlock the grounded Perspective Map comparison and Family Roundtable recap.
+                  </p>
+                ) : null}
                 {activity.roundtable ? (
                   <div className="space-y-3 rounded-xl bg-surface-warm p-4">
                     <p className="font-bold text-ink">{activity.roundtable.title}</p>
@@ -431,16 +439,16 @@ function ThreeGenerationsPage() {
               <DialogDescription>Every member answers independently in their own preferred language.</DialogDescription>
             </DialogHeader>
             <div>
-              <Label>Category</Label>
+              <Label htmlFor="tg-cat-select">Category</Label>
               <Select
                 value={cat}
                 onValueChange={(v) => {
                   const next = v as ThreeGenCategory;
                   setCat(next);
-                  if (CATEGORY_PRESETS[next].sample) setQuestion(CATEGORY_PRESETS[next].sample);
+                  setQuestion(CATEGORY_PRESETS[next].sample);
                 }}
               >
-                <SelectTrigger className="mt-1.5">
+                <SelectTrigger id="tg-cat-select" className="mt-1.5">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

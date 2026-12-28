@@ -65,7 +65,7 @@ export interface BaatLoopService {
   updateMemberProfileMeta(
     circleId: string,
     memberId: string,
-    patch: { relationship?: string; generationLabel?: GenerationLabel },
+    patch: { relationship?: string | null; generationLabel?: GenerationLabel | null },
   ): Promise<void>;
   removeMember(circleId: string, memberId: string): Promise<void>;
   getAdminSettings(circleId: string): Promise<CircleAdminSettings>;

@@ -215,6 +215,7 @@ async def create_custom_quest(
             parsed_due = date.fromisoformat(body.due_date)
         except ValueError as exc:
             raise ValidationAppError("dueDate must be YYYY-MM-DD.") from exc
+    points_reward = body.points_reward if body.points_reward is not None else {"easy": 15, "medium": 25, "deep": 40}.get(body.difficulty, 15)
     q = FamilyQuest(
         circle_id=circle_id,
         title=body.title.strip(),
@@ -224,7 +225,7 @@ async def create_custom_quest(
         difficulty=body.difficulty,
         quest_type=body.quest_type,
         due_date=parsed_due,
-        points_reward=body.points_reward,
+        points_reward=points_reward,
         ai_generated=False,
         created_by=user.id,
     )
@@ -487,6 +488,30 @@ async def submit_quest_response(
         except (ProviderError, CreditExhaustedError):
             pass
 
+    # Guard against accidental rapid double-submits of identical text replies.
+    if audio is None and clean_text:
+        recent_dup = (
+            await db.execute(
+                select(QuestResponse)
+                .where(
+                    QuestResponse.quest_id == q.id,
+                    QuestResponse.user_id == user.id,
+                    QuestResponse.text_response == clean_text,
+                    QuestResponse.audio_path.is_(None),
+                )
+                .order_by(QuestResponse.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if recent_dup is not None:
+            recent_at = recent_dup.created_at
+            if recent_at.tzinfo is None:
+                from datetime import timezone
+
+                recent_at = recent_at.replace(tzinfo=timezone.utc)
+            if (utcnow() - recent_at).total_seconds() < 10:
+                return await _serialize_quest(db, q, user.id)
+
     db.add(
         QuestResponse(
             quest_id=q.id,
@@ -547,12 +572,14 @@ async def start_conversation_from_quest(
     db.add(conv)
     await db.flush()
     db.add(ConversationMember(conversation_id=conv.id, user_id=user.id))
+    desc = (q.description or "").strip()
+    seed_body = f"[Family Quest] {q.title}" + (f" — {desc}" if desc else "")
     db.add(
         Message(
             conversation_id=conv.id,
             sender_id=user.id,
             message_type="system",
-            text_body=f"[Family Quest] {q.title} — {q.description}",
+            text_body=seed_body,
             processing_status="ready",
         )
     )

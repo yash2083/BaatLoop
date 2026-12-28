@@ -60,6 +60,9 @@ export function TextMessageCard({
       >
         {translation.audioUrl ? (
           <div className="mt-2.5 rounded-lg bg-card p-2.5">
+            <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-sage-deep uppercase">
+              {translation.languageLabel} audio · AI-generated voice
+            </p>
             <AudioPlayer
               key={translation.audioUrl}
               src={translation.audioUrl}

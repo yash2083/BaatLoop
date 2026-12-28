@@ -69,6 +69,9 @@ function QuestsPage() {
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const startTsRef = useRef(0);
+  const submittingRef = useRef(false);
+
+  const DIFFICULTY_POINTS: Record<QuestDifficulty, number> = { easy: 15, medium: 25, deep: 40 };
 
   const dash = useQuery(
     questsDashboardQuery(
@@ -103,6 +106,7 @@ function QuestsPage() {
         category,
         questType,
         difficulty,
+        pointsReward: DIFFICULTY_POINTS[difficulty],
         instructions: [
           "Ask or share using a voice message or text reply.",
           "Listen to each other's stories in your preferred language.",
@@ -134,6 +138,9 @@ function QuestsPage() {
       toast.success("Quest response shared!");
     },
     onError: (err) => toast.error("Could not submit response", { description: friendlyError(err) }),
+    onSettled: () => {
+      submittingRef.current = false;
+    },
   });
 
   const startRelay = useMutation({
@@ -289,7 +296,10 @@ function QuestsPage() {
                 <span className="tabular ml-auto text-xs font-semibold text-ink-soft">+{q.pointsReward} pts</span>
               </div>
               <h2 className="text-lg font-bold text-ink">{q.title}</h2>
-              <p className="text-sm leading-relaxed text-muted-foreground">{q.description}</p>
+              {q.description ? <p className="text-sm leading-relaxed text-muted-foreground">{q.description}</p> : null}
+              <p className="tabular text-xs text-meta">
+                {q.responses.length} {q.responses.length === 1 ? "response" : "responses"}
+              </p>
               <div className="mt-auto flex flex-wrap gap-2 pt-2">
                 <Button size="sm" className="h-10" onClick={() => setSelected(q)}>
                   {q.myStatus === "completed" ? "View responses" : "Join & respond"}
@@ -349,7 +359,9 @@ function QuestsPage() {
                   className="space-y-3 rounded-xl border border-border p-3.5"
                   onSubmit={(e) => {
                     e.preventDefault();
+                    if (submittingRef.current || submitResp.isPending) return;
                     if (!replyText.trim() && !recordedBlob) return;
+                    submittingRef.current = true;
                     submitResp.mutate(selected.id);
                   }}
                 >
@@ -436,9 +448,9 @@ function QuestsPage() {
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <Label>Category</Label>
+                <Label htmlFor="cq-category">Category</Label>
                 <Select value={category} onValueChange={(v) => setCategory(v as QuestCategory)}>
-                  <SelectTrigger className="mt-1.5">
+                  <SelectTrigger id="cq-category" className="mt-1.5">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -451,9 +463,9 @@ function QuestsPage() {
                 </Select>
               </div>
               <div>
-                <Label>Type</Label>
+                <Label htmlFor="cq-type">Type</Label>
                 <Select value={questType} onValueChange={(v) => setQuestType(v as QuestType)}>
-                  <SelectTrigger className="mt-1.5">
+                  <SelectTrigger id="cq-type" className="mt-1.5">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -466,9 +478,9 @@ function QuestsPage() {
                 </Select>
               </div>
               <div>
-                <Label>Depth</Label>
+                <Label htmlFor="cq-difficulty">Depth</Label>
                 <Select value={difficulty} onValueChange={(v) => setDifficulty(v as QuestDifficulty)}>
-                  <SelectTrigger className="mt-1.5">
+                  <SelectTrigger id="cq-difficulty" className="mt-1.5">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

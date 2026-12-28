@@ -256,9 +256,9 @@ async def update_member_profile_meta(
         raise NotFoundError("Member not found.")
     if target.user_id != user.id and actor.role not in ("owner", "admin"):
         raise ForbiddenError("Only this member or a circle admin can update relationship or generation label.")
-    if body.relationship is not None:
-        target.relationship = body.relationship.strip() or None
-    if body.generation_label is not None:
+    if "relationship" in body.model_fields_set:
+        target.relationship = body.relationship.strip() if body.relationship and body.relationship.strip() else None
+    if "generation_label" in body.model_fields_set:
         target.generation_label = body.generation_label
     await db.commit()
     return Response(status_code=204)

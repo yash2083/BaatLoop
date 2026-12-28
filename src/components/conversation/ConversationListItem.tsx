@@ -21,7 +21,7 @@ export function ConversationListItem({
       params={{ id: conversation.id }}
       className="card-surface grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-4 transition-colors duration-150 hover:border-terracotta/50"
     >
-      <FamilyAvatarGroup names={memberNames.length > 0 ? memberNames : [conversation.title]} max={2} size="md" />
+      <FamilyAvatarGroup names={memberNames.length > 0 ? memberNames : ["You"]} max={2} size="md" />
       <span className="min-w-0">
         <span className={cn("block truncate text-base text-ink", unread ? "font-bold" : "font-semibold")}>
           {conversation.title}

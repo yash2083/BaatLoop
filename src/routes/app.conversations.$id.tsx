@@ -118,7 +118,7 @@ function ConversationPage() {
               <ArrowLeft className="size-5!" aria-hidden="true" />
             </Link>
           </Button>
-          <FamilyAvatarGroup names={others.length > 0 ? others : [conversation.title]} max={3} />
+          <FamilyAvatarGroup names={others.length > 0 ? others : ["You"]} max={3} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-bold text-ink">{conversation.title}</h1>
             <p className="truncate text-xs text-meta">

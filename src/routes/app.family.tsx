@@ -38,17 +38,17 @@ function FamilyPage() {
   const name = circle?.name ?? "Your family";
 
   const saveGen = useMutation({
-    mutationFn: ({ member, label }: { member: FamilyMember; label: GenerationLabel }) =>
+    mutationFn: ({ member, label }: { member: FamilyMember; label: GenerationLabel | null }) =>
       service.updateMemberProfileMeta(circleId, member.memberRecordId ?? member.id, { generationLabel: label }),
-    onSuccess: async () => {
+    onSuccess: async (_res, vars) => {
       await queryClient.invalidateQueries({ queryKey: ["members", circleId] });
-      toast.success("Generation label updated");
+      toast.success(vars.label ? "Generation label updated" : "Generation label cleared");
     },
     onError: (err) => toast.error("Could not update label", { description: friendlyError(err) }),
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-8">
       <section className="card-surface flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
         <span
           className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-ink font-display text-2xl font-extrabold text-background"

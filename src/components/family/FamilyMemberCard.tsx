@@ -29,7 +29,7 @@ export function FamilyMemberCard({
 }: {
   member: FamilyMember;
   canEditMeta?: boolean;
-  onChangeGeneration?: (member: FamilyMember, label: GenerationLabel) => void;
+  onChangeGeneration?: (member: FamilyMember, label: GenerationLabel | null) => void;
 }) {
   const role = ROLE[member.role];
   const genText = GEN_LABELS.find((g) => g.value === member.generationLabel)?.label;
@@ -64,13 +64,14 @@ export function FamilyMemberCard({
             Generation / life stage (optional, user-selected)
           </label>
           <Select
-            value={member.generationLabel ?? ""}
-            onValueChange={(v) => onChangeGeneration(member, v as GenerationLabel)}
+            value={member.generationLabel ?? "__none__"}
+            onValueChange={(v) => onChangeGeneration(member, v === "__none__" ? null : (v as GenerationLabel))}
           >
             <SelectTrigger id={`gen-${member.id}`} className="mt-1 h-10 bg-card">
               <SelectValue placeholder="Choose optional label" />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="__none__">Not set</SelectItem>
               {GEN_LABELS.map((g) => (
                 <SelectItem key={g.value} value={g.value}>
                   {g.label}

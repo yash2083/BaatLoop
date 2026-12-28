@@ -186,6 +186,46 @@ async def test_family_quests_generate_respond_no_double_reward_and_bridge(client
     # Cross-family access denied.
     assert (await ac.get(f"/api/v1/circles/{cid}/quests", headers=auth("stranger"))).status_code == 403
 
+    # Regression checks: generationLabel clear, difficulty->points mapping, empty desc seed, rapid text dedup.
+    assert (
+        await ac.patch(
+            f"/api/v1/circles/{cid}/members/grandma/profile",
+            headers=auth("yash"),
+            json={"generationLabel": None},
+        )
+    ).status_code == 204
+    members = (await ac.get(f"/api/v1/circles/{cid}/members", headers=auth("yash"))).json()
+    gm = next(m for m in members if m["id"] == "grandma")
+    assert gm["generationLabel"] is None
+
+    cq = (
+        await ac.post(
+            f"/api/v1/circles/{cid}/quests",
+            headers=auth("yash"),
+            json={"title": "Easy blank quest", "difficulty": "easy", "questType": "daily"},
+        )
+    ).json()
+    assert cq["pointsReward"] == 15
+    dup1 = (
+        await ac.post(
+            f"/api/v1/quests/{cq['id']}/responses",
+            headers=auth("yash"),
+            data={"textResponse": "Filter coffee with Amma.", "durationSec": "0"},
+        )
+    ).json()
+    dup2 = (
+        await ac.post(
+            f"/api/v1/quests/{cq['id']}/responses",
+            headers=auth("yash"),
+            data={"textResponse": "Filter coffee with Amma.", "durationSec": "0"},
+        )
+    ).json()
+    assert len(dup1["responses"]) == 1 and len(dup2["responses"]) == 1
+
+    qc = (await ac.post(f"/api/v1/quests/{cq['id']}/start-conversation", headers=auth("yash"))).json()
+    qmsgs = (await ac.get(f"/api/v1/conversations/{qc['id']}/messages", headers=auth("yash"))).json()
+    assert qmsgs[0]["textBody"] == "[Family Quest] Easy blank quest"
+
 
 async def test_three_generations_multilingual_compare_roundtable_and_next_quest(client):
     ac, app = client

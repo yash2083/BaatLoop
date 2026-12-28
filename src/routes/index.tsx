@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Headphones, Languages, Mic, MessageCircle, Play, ShieldCheck } from "lucide-react";
+import { ArrowRight, Compass, Headphones, Languages, Mic, Play, ShieldCheck, Users } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
 import { Button } from "@/components/ui/button";
@@ -19,19 +19,19 @@ const FEATURES = [
   {
     id: "speak",
     icon: Mic,
-    title: "Conversation Relay.",
+    title: "Conversation Relay",
     body: "Exchange voice notes across Indian languages with original audio preserved, AI follow-ups, and Pass the Conversation.",
   },
   {
     id: "understand",
-    icon: Languages,
-    title: "Family Quests.",
+    icon: Compass,
+    title: "Family Quests",
     body: "Daily and weekly activities that turn childhood stories, recipes and traditions into shared moments.",
   },
   {
     id: "continue",
-    icon: MessageCircle,
-    title: "Three Generations.",
+    icon: Users,
+    title: "Three Generations",
     body: "One question, multiple perspectives — compare answers side by side and listen to a Family Roundtable recap.",
   },
 ] as const;

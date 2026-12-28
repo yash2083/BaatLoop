@@ -498,7 +498,7 @@ class QuestCreateIn(CamelModel):
     difficulty: QuestDifficulty = "easy"
     quest_type: QuestType = "daily"
     due_date: str | None = None
-    points_reward: int = Field(default=20, ge=5, le=200)
+    points_reward: int | None = Field(default=None, ge=5, le=200)
 
 
 class QuestGenerateIn(CamelModel):

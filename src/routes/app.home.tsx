@@ -151,7 +151,7 @@ function HomePage() {
                 Couldn't generate an AI prompt right now — showing a curated prompt instead.
               </p>
             ) : null}
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:flex-nowrap">
               <Button asChild size="lg">
                 <Link to="/app/record">
                   <Mic aria-hidden="true" />
@@ -168,7 +168,7 @@ function HomePage() {
                 }}
               >
                 {aiPrompt.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
-                {aiPrompt.isPending ? "Generating…" : "Generate AI prompt"}
+                {aiPrompt.isPending ? "Generating…" : "AI prompt"}
               </Button>
               <Button
                 variant="outline"
@@ -180,17 +180,10 @@ function HomePage() {
                 }}
               >
                 <RefreshCw className={prompt.isFetching ? "animate-spin" : ""} aria-hidden="true" />
-                Try another prompt
+                Another prompt
               </Button>
             </div>
           </section>
-
-          <Button asChild size="lg" className="h-14 w-full text-base lg:hidden">
-            <Link to="/app/record">
-              <Mic aria-hidden="true" />
-              Record a message
-            </Link>
-          </Button>
 
           <section aria-labelledby="recent-title">
             <div className="mb-3 flex items-center justify-between gap-3">
@@ -268,11 +261,14 @@ function HomePage() {
                 ? `${questsDash.data.collectivePoints} family points · ${questsDash.data.completedCount} completed · ${questsDash.data.weeklyStreak} wk streak`
                 : "Daily and weekly activities that bring stories out."}
             </p>
-            {questsDash.data && questsDash.data.quests[0] ? (
-              <p className="mt-3 rounded-xl bg-surface-warm p-3 text-sm font-medium text-ink">
-                Next: {questsDash.data.quests[0].title}
-              </p>
-            ) : null}
+            {questsDash.data && questsDash.data.quests.length > 0 ? (() => {
+              const nextQuest = questsDash.data.quests.find((q) => q.myStatus !== "completed");
+              return (
+                <p className="mt-3 rounded-xl bg-surface-warm p-3 text-sm font-medium text-ink">
+                  {nextQuest ? `Next: ${nextQuest.title}` : "All current quests completed — generate a new one!"}
+                </p>
+              );
+            })() : null}
             <Button asChild variant="soft" className="mt-4 w-full">
               <Link to="/app/quests">Explore Family Quests</Link>
             </Button>

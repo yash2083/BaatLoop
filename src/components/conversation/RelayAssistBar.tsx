@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Loader2, Sparkles, UserPlus, Users, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -164,9 +165,12 @@ export function RelayAssistBar({
                   </div>
                 </div>
               ) : (
-                <div className="flex justify-end">
-                  <Button variant="outline" onClick={() => setPassOpen(false)}>
-                    Close
+                <div className="flex justify-end gap-2">
+                  <Button asChild variant="outline" onClick={() => setPassOpen(false)}>
+                    <Link to="/app/family">
+                      <UserPlus aria-hidden="true" />
+                      Invite family
+                    </Link>
                   </Button>
                 </div>
               )}
