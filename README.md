@@ -16,13 +16,57 @@ BaatLoop is an AI-powered multilingual family connection and memory platform bui
 
 ## Architecture
 
-- **Frontend (`src/`):** TanStack Start, React 19, TypeScript, Tailwind CSS v4, shadcn/ui, TanStack Query.
-  - Runs out of the box in **demo mode** (local synthetic family data) when `VITE_API_BASE_URL` is unset.
-  - Switches automatically to the FastAPI backend once `VITE_API_BASE_URL` is set.
-- **Backend (`backend/`):** Python 3.11+ FastAPI, SQLAlchemy 2.0 (async), Pydantic v2, private media storage with HMAC-signed or Supabase Storage expiring URLs, and server-side Sarvam AI adapters.
-- **Database (`supabase/migrations/`):** PostgreSQL schema with Row-Level Security (RLS), private storage buckets, and Realtime publication on message status tables.
+```mermaid
+flowchart TB
+  subgraph Client["Frontend (src/) — TanStack Start + React 19 + TS"]
+    UI["UI Routes & Components<br/>(Home, Connect, Chains, Ask, Memories,<br/>Quests, Three Generations, Relay)"]
+    SVC["service Layer (src/services/)<br/>TanStack Query"]
+    MOCK["Demo Mode (src/services/mock)<br/>Local sample data when VITE_API_BASE_URL is unset"]
+    HTTP["API Client (src/lib/api/client.ts)<br/>Auth header & error mapping"]
+    LKCLIENT["livekit-client (WebRTC)<br/>Audio/video media streams"]
+    UI --> SVC
+    SVC --> MOCK
+    SVC --> HTTP
+    UI --> LKCLIENT
+  end
 
-The browser **never** calls Sarvam APIs or holds `SARVAM_API_KEY`.
+  subgraph Backend["Backend API (backend/) — FastAPI + SQLAlchemy Async"]
+    API["REST Routers (/api/v1)<br/>calls, chains, nudges, learning, connection,<br/>memories, chat, quests, conversations,<br/>three-generations, documents, whatsapp"]
+    RAG["Family Memory Engine (RAG)<br/>Chunking, extraction, hybrid retrieval"]
+    SCORE["Connection Score & LiveKit JWT<br/>(HS256 room tokens, zero duration bonus)"]
+    ADAPT["Server-side AI & Media Adapters<br/>(SARVAM_API_KEY never leaves server)"]
+    API --> RAG
+    API --> SCORE
+    API --> ADAPT
+  end
+
+  subgraph Supabase["Supabase (supabase/migrations/)"]
+    DB["PostgreSQL + RLS<br/>pgvector (768-dim) + pg_trgm FTS"]
+    AUTH["Supabase Auth (JWT)"]
+    STORAGE["Private Storage Buckets<br/>(Expiring signed URLs)"]
+    RT["Realtime<br/>(Message status updates)"]
+  end
+
+  subgraph External["External Services"]
+    SARVAM["Sarvam AI APIs<br/>saaras:v4 · mayura:v1 · sarvam-translate:v1<br/>bulbul:v4-flash · sarvam-105b · embeddinggemma-2<br/>Prism · Dictate · Document AI"]
+    LK["LiveKit Cloud / Self-hosted SFU<br/>(Optional — WebRTC audio/video)"]
+    WA["Twilio / Meta WhatsApp<br/>(Optional — webhook)"]
+  end
+
+  HTTP -->|"REST / HTTPS"| API
+  UI -.->|"Sign-in"| AUTH
+  API -->|"JWT verification"| AUTH
+  API --> DB
+  RAG --> DB
+  API --> STORAGE
+  DB -.-> RT
+  ADAPT --> SARVAM
+  LKCLIENT -.->|"Media via backend-minted JWT"| LK
+  SCORE -.->|"LIVEKIT_API_SECRET signs tokens"| LK
+  WA -->|"Webhook POST"| API
+```
+
+The browser **never** calls Sarvam APIs or holds `SARVAM_API_KEY` or `LIVEKIT_API_SECRET`.
 
 ## Quick start
 
