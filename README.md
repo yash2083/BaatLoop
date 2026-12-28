@@ -1,6 +1,10 @@
-# BaatLoop
+# BaatLoop — *Make Every Conversation Count.*
 
-BaatLoop helps families stay meaningfully connected across languages through asynchronous multilingual voice conversations (**Conversation Relay**), thoughtful prompts, and a 7-day reconnect challenge — powered by Sarvam AI.
+BaatLoop is an AI-powered multilingual family connection platform built for the Sarvam Year-End Hackathon (*Call Family More* track). It weaves together three interconnected experiences powered by Sarvam AI — with **no telephony, outbound calling, or Voice Agent dependencies**:
+
+1. **Conversation Relay** — Asynchronous multilingual voice conversations (`saaras:v4` → `sarvam-translate:v1` / `mayura:v1` → `bulbul:v4-flash`), contextual AI follow-up questions (`sarvam-105b-conversations` + `sarvam-prism`), **Pass the Conversation** (user-approved member invitations), persisted reactions, and original-voice preservation.
+2. **Family Quests** — 6 categories of daily, weekly, group, and individual activities with AI quest generation (non-repeating), voice/text responses, collective non-competitive points/streaks/badges, and bridges straight into Conversation Relay.
+3. **Three Generations** — *"One Question. Three Perspectives."* Ask one question across generations (optional, user-selected life-stage labels), submit voice or text answers in each member's preferred language, view grounded **Family Perspective Maps**, play clearly labelled AI-narrated **Family Roundtables**, and loop back into the next Family Quest or Conversation Relay.
 
 ## Architecture
 
@@ -46,20 +50,19 @@ API docs are served at `http://localhost:8000/docs`, and health check at `http:/
 
 ### 3. Supabase PostgreSQL migration
 
-Apply `supabase/migrations/0001_initial_schema.sql` to your Supabase project (via Supabase CLI or SQL Editor), then set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_JWT_SECRET` (or JWKS), `SUPABASE_SERVICE_ROLE_KEY`, and `STORAGE_BACKEND=supabase` in `backend/.env`.
+Apply migrations `0001` through `0005_quests_generations_relay.sql` in `supabase/migrations/` to your Supabase project (via Supabase CLI or SQL Editor), then set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_JWT_SECRET` (or JWKS), `SUPABASE_SERVICE_ROLE_KEY`, and `STORAGE_BACKEND=supabase` in `backend/.env`.
 
 ### 4. Sarvam AI integration
 
 Add `SARVAM_API_KEY` to `backend/.env` only. The backend includes adapters for:
 - **Saaras v4** (`saaras:v4`) — speech-to-text & language detection
 - **Mayura** (`mayura:v1`) & **Sarvam-Translate** (`sarvam-translate:v1`) — smart conversational vs formal/22-language routing
-- **Bulbul v4 Flash** (`bulbul:v4-flash`) — translated TTS audio variants
+- **Bulbul v4 Flash** (`bulbul:v4-flash`) — translated TTS audio variants & Family Roundtable narration (automatically chunked under 500 chars and stitched as a single WAV)
 - **Dictate** — spoken input → raw transcript + polished text
-- **Sarvam 105B** (`sarvam-105b`) & Token Factory `/v2` chat models — optional reply/prompt drafts (never auto-sent)
-- **Sarvam Prism** & **Clef** — bounded decision/scoring APIs
+- **Sarvam 105B** (`sarvam-105b` for reasoning & `sarvam-105b-conversations` for fast low-credit structured JSON) & Token Factory `/v2` chat models
+- **Sarvam Prism** & **Clef** — bounded decision/scoring APIs (`follow-ups`, quest category selection)
 - **EmbeddingGemma 2** — vector embeddings & similarity
-- **Sarvam Vision / Document AI** — async invitation/document parsing & review
-- **Dubbing**, **Voice Agents**, and **Managed Agents** — isolated behind explicit feature flags (disabled by default)
+- **Sarvam Vision / Document AI** — async letter/recipe/invitation parsing with bridges into Family Quests & Three Generations
 
 ### 5. WhatsApp chatbot (Sarvam official cookbook)
 
