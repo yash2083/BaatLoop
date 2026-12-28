@@ -86,7 +86,7 @@ export function FamilyMemberCard({
         <Button asChild variant="outline" className="h-11 w-full sm:w-auto">
           <Link to="/app/record">
             <Mic aria-hidden="true" />
-            Send Voice Message
+            Send voice message
           </Link>
         </Button>
       </div>

@@ -256,7 +256,8 @@ function SettingsPage() {
           </ul>
         </div>
         <p className="rounded-xl bg-sage-soft p-3.5 text-sm text-ink">
-          BaatLoop never calls anyone or copies a voice. Those features are switched off.
+          BaatLoop never places automated phone calls or clones a voice. Live calls happen only when you start or accept
+          them inside your family circle, and call audio is never listened to or recorded automatically.
         </p>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Button variant="outline" onClick={download}>
@@ -301,9 +302,9 @@ function SettingsPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="daily">Daily — one gentle idea each day</SelectItem>
-              <SelectItem value="weekly">Weekly — a thoughtful suggestion each week</SelectItem>
-              <SelectItem value="off">Off — pause AI conversation nudges</SelectItem>
+              <SelectItem value="daily">Daily — one gentle idea</SelectItem>
+              <SelectItem value="weekly">Weekly — once a week</SelectItem>
+              <SelectItem value="off">Off — nudges paused</SelectItem>
             </SelectContent>
           </Select>
         </div>

@@ -270,6 +270,8 @@ function HomePage() {
                       </Link>
                     </Button>
                   ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-1 border-t border-border/60 pt-2">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -305,11 +307,11 @@ function HomePage() {
 
           {/* Ask Grandma — Weekly Family Learning */}
           <section className="rounded-2xl border border-sage-deep/25 bg-sage-soft p-4 sm:p-5" aria-labelledby="ask-grandma-title">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
               <h2 id="ask-grandma-title" className="text-lg font-bold text-ink">
                 Ask Grandma · Learn something new
               </h2>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {activeLearning ? (
                   <Button
                     variant="ghost"
@@ -427,7 +429,7 @@ function HomePage() {
               <Input
                 id="home-ask-input"
                 aria-label="Ask BaatLoop a question"
-                placeholder="e.g. What recipes has our family saved?"
+                placeholder="Ask about a recipe or story…"
                 value={askInput}
                 onChange={(e) => setAskInput(e.target.value)}
               />
@@ -540,25 +542,23 @@ function HomePage() {
 
         <div className="space-y-5 lg:col-span-4">
           <section className="card-surface p-4 sm:p-5" aria-labelledby="home-score-title">
-            <div className="flex items-start justify-between gap-2">
-              <h2 id="home-score-title" className="flex items-center gap-2 text-lg font-bold text-ink">
-                <HeartHandshake className="size-4 text-terracotta-dark" aria-hidden="true" />
-                Connection Score
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="home-score-title" className="flex min-w-0 items-center gap-2 text-base font-bold text-ink sm:text-lg">
+                <HeartHandshake className="size-4 shrink-0 text-terracotta-dark" aria-hidden="true" />
+                <span>Connection Score</span>
               </h2>
-              <p className="tabular text-2xl font-extrabold text-ink">
+              <p className="tabular shrink-0 whitespace-nowrap text-2xl font-extrabold text-ink">
                 {scoreQ.data?.score ?? 0}
                 <span className="text-xs font-semibold text-meta"> / 100</span>
               </p>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
               {scoreQ.data
-                ? `${scoreQ.data.metrics.completedCalls} calls · ${scoreQ.data.metrics.voiceMessagesExchanged} voice notes · ${scoreQ.data.metrics.memoriesContributed} memories this week`
+                ? `${scoreQ.data.metrics.completedCalls} ${scoreQ.data.metrics.completedCalls === 1 ? "call" : "calls"} · ${scoreQ.data.metrics.voiceMessagesExchanged} ${scoreQ.data.metrics.voiceMessagesExchanged === 1 ? "voice note" : "voice notes"} · ${scoreQ.data.metrics.memoriesContributed} ${scoreQ.data.metrics.memoriesContributed === 1 ? "memory" : "memories"} this week`
                 : "Tracks voluntary calls, voice notes, activities, and memories — never call duration."}
             </p>
-            <Button asChild variant="soft" className="mt-3 w-full">
-              <Link to="/app/connect">
-                Open Connect & Score
-              </Link>
+            <Button asChild variant="soft" className="mt-3 w-full px-3 text-sm">
+              <Link to="/app/connect">Open Connect & Score</Link>
             </Button>
           </section>
 

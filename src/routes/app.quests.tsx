@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Award, CheckCircle2, Compass, Loader2, MessageCircle, Mic, PhoneCall, Plus, ShieldCheck, Sparkles, Square } from "lucide-react";
+import { Award, CheckCircle2, Circle, Compass, Loader2, MessageCircle, Mic, PhoneCall, Plus, ShieldCheck, Sparkles, Square } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AudioPlayer } from "@/components/conversation/AudioPlayer";
@@ -282,13 +282,13 @@ function QuestsPage() {
           </div>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {presetsQ.data.map((p) => (
-              <div key={p.key} className="flex flex-col rounded-xl bg-surface-warm p-3">
+              <div key={p.key} className="flex h-full flex-col rounded-xl bg-surface-warm p-3.5">
                 <p className="font-bold text-ink">{p.title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{p.description}</p>
+                <p className="mt-1 mb-3 text-xs leading-relaxed text-muted-foreground">{p.description}</p>
                 <Button
                   size="sm"
                   variant="outline"
-                  className="mt-2.5 h-8 self-start text-xs"
+                  className="mt-auto h-8 self-start text-xs"
                   disabled={startPreset.isPending}
                   onClick={() => startPreset.mutate(p)}
                 >
@@ -300,7 +300,12 @@ function QuestsPage() {
           {scoreQ.data && scoreQ.data.milestones.length > 0 ? (
             <div className="mt-4 flex flex-wrap gap-1.5 border-t border-border pt-3">
               {scoreQ.data.milestones.map((m) => (
-                <StatusBadge key={m.key} tone={m.achieved ? "positive" : "neutral"} icon={m.achieved ? Award : ShieldCheck}>
+                <StatusBadge
+                  key={m.key}
+                  tone={m.achieved ? "positive" : "neutral"}
+                  icon={m.achieved ? Award : Circle}
+                  className={m.achieved ? "" : "border border-dashed border-border bg-background text-meta"}
+                >
                   {m.label}
                 </StatusBadge>
               ))}
@@ -326,7 +331,7 @@ function QuestsPage() {
           </button>
         ))}
         <Select value={catFilter} onValueChange={setCatFilter}>
-          <SelectTrigger className="ml-auto h-10 w-52 bg-card" aria-label="Filter by category">
+          <SelectTrigger className="h-10 w-full bg-card sm:ml-auto sm:w-52" aria-label="Filter by category">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -357,26 +362,28 @@ function QuestsPage() {
         <ul className="grid gap-4 md:grid-cols-2">
           {quests.map((q) => (
             <li key={q.id} className="card-surface flex flex-col gap-3 p-5">
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge tone="brand">{CATEGORY_LABELS[q.category] ?? q.category}</StatusBadge>
-                <StatusBadge tone="neutral">{TYPE_LABELS[q.questType] ?? q.questType}</StatusBadge>
-                {q.verificationSource === "verified_call" ? (
-                  <StatusBadge tone="positive" icon={ShieldCheck}>
-                    Verified call
-                  </StatusBadge>
-                ) : q.verificationSource === "verified_voice" ? (
-                  <StatusBadge tone="positive" icon={ShieldCheck}>
-                    Verified voice
-                  </StatusBadge>
-                ) : (
-                  <StatusBadge tone="neutral">Self-reported</StatusBadge>
-                )}
-                {q.myStatus === "completed" ? (
-                  <StatusBadge tone="positive" icon={CheckCircle2}>
-                    Completed
-                  </StatusBadge>
-                ) : null}
-                <span className="tabular ml-auto text-xs font-semibold text-ink-soft">+{q.pointsReward} pts</span>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <StatusBadge tone="brand">{CATEGORY_LABELS[q.category] ?? q.category}</StatusBadge>
+                  <StatusBadge tone="neutral">{TYPE_LABELS[q.questType] ?? q.questType}</StatusBadge>
+                  {q.verificationSource === "verified_call" ? (
+                    <StatusBadge tone="positive" icon={ShieldCheck}>
+                      Verified call
+                    </StatusBadge>
+                  ) : q.verificationSource === "verified_voice" ? (
+                    <StatusBadge tone="positive" icon={ShieldCheck}>
+                      Verified voice
+                    </StatusBadge>
+                  ) : (
+                    <StatusBadge tone="neutral">Self-reported</StatusBadge>
+                  )}
+                  {q.myStatus === "completed" ? (
+                    <StatusBadge tone="positive" icon={CheckCircle2}>
+                      Completed
+                    </StatusBadge>
+                  ) : null}
+                </div>
+                <span className="tabular shrink-0 whitespace-nowrap text-xs font-semibold text-ink-soft">+{q.pointsReward} pts</span>
               </div>
               <h2 className="text-lg font-bold text-ink">{q.title}</h2>
               {q.description ? <p className="text-sm leading-relaxed text-muted-foreground">{q.description}</p> : null}
@@ -473,7 +480,7 @@ function QuestsPage() {
                       onClick={() => startRelay.mutate(selected.id)}
                     >
                       <MessageCircle aria-hidden="true" />
-                      Continue in Conversation Relay
+                      Continue in Voice Chains
                     </Button>
                   </div>
                 </form>

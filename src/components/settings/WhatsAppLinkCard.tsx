@@ -198,7 +198,7 @@ export function WhatsAppLinkCard({
                 <Label htmlFor="wa-voice" className="text-[15px]">
                   Include translated voice notes
                 </Label>
-                <p className="text-sm text-muted-foreground">Send Bulbul-generated audio along with written translations.</p>
+                <p className="text-sm text-muted-foreground">Send AI-generated voice notes along with written translations.</p>
               </div>
               <Switch
                 id="wa-voice"

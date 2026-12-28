@@ -165,7 +165,7 @@ function ChainsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
-        title="Voice Message Chains"
+        title="Voice Chains"
         description="Pass a family story forward with your own voice reply or question — without exposing unrelated private messages."
         action={
           <Button asChild variant="outline">
@@ -210,7 +210,7 @@ function ChainsPage() {
             Summarize chain
           </Button>
           {activeConvId ? (
-            <Button asChild variant="ghost">
+            <Button asChild variant="outline">
               <Link to="/app/conversations/$id" params={{ id: activeConvId }}>
                 Full thread
               </Link>

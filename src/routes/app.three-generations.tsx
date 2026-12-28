@@ -377,7 +377,7 @@ function ThreeGenerationsPage() {
                   </Button>
                 </div>
                 <p className="text-xs text-meta">
-                  Clearly labelled AI narrator (Bulbul v4 Flash) — never clones or imitates family members' voices.
+                  Clearly labelled AI narrator — never clones or imitates family members' voices.
                 </p>
                 {activity.responses.length < 2 ? (
                   <p className="rounded-lg bg-surface-warm px-3 py-2 text-xs text-ink-soft">
@@ -416,7 +416,7 @@ function ThreeGenerationsPage() {
                   </Button>
                   <Button variant="outline" size="sm" disabled={continueRelay.isPending} onClick={() => continueRelay.mutate()}>
                     <MessageCircle aria-hidden="true" />
-                    Continue in Conversation Relay
+                    Continue in Voice Chains
                   </Button>
                 </div>
               </section>

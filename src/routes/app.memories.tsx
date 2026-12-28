@@ -61,6 +61,12 @@ const VISIBILITY_LABEL: Record<MemoryVisibility, string> = {
   private: "Private",
 };
 
+const MEMORY_TYPE_LABELS: Record<MemoryType, string> = {
+  episodic: "Story",
+  semantic: "Fact",
+  procedural: "How-to",
+};
+
 function MemoriesPage() {
   const { circleId } = useActiveCircle();
   const queryClient = useQueryClient();
@@ -235,7 +241,7 @@ function MemoriesPage() {
             name="search"
             type="search"
             aria-label="Search family memories semantically"
-            placeholder="Search across Hindi, Kannada, Bengali & English memories…"
+            placeholder="Search memories in any language…"
             className="pl-10"
             value={searchQ}
             onChange={(e) => {
@@ -348,7 +354,7 @@ function MemoriesPage() {
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge tone="brand">{CATEGORY_LABELS[m.category] ?? m.category}</StatusBadge>
-                  <StatusBadge tone="neutral">{m.memoryType}</StatusBadge>
+                  <StatusBadge tone="neutral">{MEMORY_TYPE_LABELS[m.memoryType] ?? m.memoryType}</StatusBadge>
                   <StatusBadge tone={m.visibility === "private" ? "warning" : "neutral"} icon={m.visibility === "private" ? Lock : Users}>
                     {VISIBILITY_LABEL[m.visibility]}
                   </StatusBadge>
@@ -374,7 +380,7 @@ function MemoriesPage() {
               <DialogHeader>
                 <DialogTitle>{selected.title}</DialogTitle>
                 <DialogDescription>
-                  {CATEGORY_LABELS[selected.category]} · {selected.memoryType} · contributed by {selected.contributorName} · v{selected.revisionNumber}
+                  {CATEGORY_LABELS[selected.category]} · {MEMORY_TYPE_LABELS[selected.memoryType] ?? selected.memoryType} · contributed by {selected.contributorName} · v{selected.revisionNumber}
                 </DialogDescription>
               </DialogHeader>
 

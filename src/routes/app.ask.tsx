@@ -341,7 +341,7 @@ function AskBaatLoopPage() {
             >
               <button
                 type="button"
-                className="min-w-0 flex-1 cursor-pointer truncate text-left text-sm font-medium"
+                className="line-clamp-2 min-w-0 flex-1 cursor-pointer text-left text-sm leading-snug font-medium break-words"
                 onClick={() => {
                   setActiveSessionId(s.id);
                   setSelectedDocId(s.documentId ?? "__all__");
@@ -373,7 +373,7 @@ function AskBaatLoopPage() {
   };
 
   return (
-    <div className="mx-auto grid w-full min-w-0 max-w-6xl grid-cols-1 gap-4 overflow-x-clip lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-5">
+    <div className="mx-auto grid w-full min-w-0 max-w-6xl grid-cols-1 gap-4 lg:grid-cols-[272px_minmax(0,1fr)] lg:gap-5">
       <aside className="card-surface hidden h-[calc(100dvh-116px)] p-4 lg:sticky lg:top-[84px] lg:block" aria-label="Chat history">
         {sessionListUI}
       </aside>
@@ -386,11 +386,11 @@ function AskBaatLoopPage() {
               <History aria-hidden="true" />
             </Button>
             <div className="min-w-0 flex-1">
-              <h1 className="flex items-center gap-2 truncate text-lg font-extrabold text-ink sm:text-xl">
+              <h1 className="flex items-center gap-2 text-lg font-extrabold text-ink sm:text-xl">
                 <Sparkles className="size-5 shrink-0 text-terracotta-dark" aria-hidden="true" />
-                <span className="truncate">Ask BaatLoop</span>
+                <span>Ask BaatLoop</span>
               </h1>
-              <p className="truncate text-xs text-meta">Grounded answers from approved family memories & documents</p>
+              <p className="text-xs leading-snug text-meta">Grounded answers from saved family memories & documents</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
@@ -430,7 +430,7 @@ function AskBaatLoopPage() {
         </header>
 
         {/* Messages */}
-        <div className="min-w-0 flex-1 space-y-4 overflow-y-auto px-0.5 pb-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-4 pb-4">
           {localMessages.length === 0 ? (
             <section className="min-w-0 rounded-2xl border border-ochre/60 bg-ochre-soft p-4 sm:p-7">
               <h2 className="font-display text-xl font-bold text-balance text-ink sm:text-2xl">Your family's memories. One intelligent conversation.</h2>
@@ -453,13 +453,16 @@ function AskBaatLoopPage() {
             </section>
           ) : (
             localMessages.map((m) => (
-              <article
+              <div
                 key={m.id}
+                className={cn("flex w-full min-w-0", m.role === "user" ? "justify-end" : "justify-start")}
+              >
+              <article
                 className={cn(
-                  "rounded-2xl p-4 sm:p-5",
+                  "min-w-0 rounded-2xl p-4 sm:p-5",
                   m.role === "user"
-                    ? "ml-auto max-w-[88%] border border-terracotta/30 bg-terracotta-soft/50 sm:max-w-[75%]"
-                    : "card-surface max-w-[96%] space-y-3",
+                    ? "w-fit max-w-[88%] border border-terracotta/30 bg-terracotta-soft/60 sm:max-w-[75%]"
+                    : "card-surface w-full max-w-full space-y-3",
                 )}
               >
                 {m.role === "assistant" ? (
@@ -474,7 +477,7 @@ function AskBaatLoopPage() {
                 {m.role === "assistant" && m.audioUrl ? (
                   <div className="rounded-xl bg-sage-soft p-3">
                     <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-sage-deep uppercase">
-                      AI-generated voice · Bulbul v4 Flash
+                      AI-generated voice
                     </p>
                     <AudioPlayer
                       src={m.audioUrl}
@@ -607,6 +610,7 @@ function AskBaatLoopPage() {
                   </div>
                 ) : null}
               </article>
+              </div>
             ))
           )}
           {sendText.isPending || sendVoice.isPending ? (
@@ -671,7 +675,13 @@ function AskBaatLoopPage() {
             onChange={(e) => setInput(e.target.value)}
             className="min-w-0 flex-1 border-0 bg-transparent px-2 text-sm shadow-none focus-visible:ring-0"
           />
-          <Button type="submit" size="sm" className="h-9 shrink-0 px-3 sm:h-10 sm:px-4" disabled={!input.trim() || sendText.isPending || !circleId}>
+          <Button
+            type="submit"
+            size="sm"
+            aria-label="Send question"
+            className="h-9 shrink-0 px-3 sm:h-10 sm:px-4"
+            disabled={!input.trim() || sendText.isPending || !circleId}
+          >
             <Send aria-hidden="true" />
             <span className="hidden sm:inline">Ask</span>
           </Button>

@@ -1,5 +1,19 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Compass, Headphones, Languages, Mic, Play, ShieldCheck, Users } from "lucide-react";
+import {
+  ArrowRight,
+  BookHeart,
+  Compass,
+  GitCommitHorizontal,
+  Headphones,
+  HeartHandshake,
+  Languages,
+  Mic,
+  PhoneCall,
+  Play,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
 import { Button } from "@/components/ui/button";
@@ -8,8 +22,8 @@ import { pageMeta } from "@/lib/seo";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: pageMeta(
-      "BaatLoop — Your family's memories. One intelligent conversation.",
-      "AI-powered multilingual family memory engine, Ask BaatLoop RAG chatbot, Family Quests, Conversation Relay, and Three Generations.",
+      "BaatLoop — Discover a reason to connect. Keep every story alive.",
+      "AI-powered multilingual family connection platform with in-app audio/video calls, Conversation Nudges, Voice Chains, Ask Grandma, Family Memories, Call Challenges, and Three Generations.",
     ),
   }),
   component: Landing,
@@ -17,45 +31,76 @@ export const Route = createFileRoute("/")({
 
 const FEATURES = [
   {
-    id: "speak",
-    icon: Mic,
-    title: "Family Memory & Ask BaatLoop",
-    body: "Save recipes, stories, voice notes, and documents. Ask questions across Indian languages and get cited, grounded answers.",
+    id: "connect",
+    icon: PhoneCall,
+    title: "In-App Family Calls & Companion",
+    body: "Start 1:1 audio, video, or group calls right inside your circle. An optional AI Call Companion suggests starters from saved memories — without ever listening to or recording your call.",
   },
   {
-    id: "understand",
-    icon: Compass,
-    title: "Family Quests & Documents",
-    body: "Turn saved recipes and family stories into shared quests, or upload scanned letters and recipes to chat with every page.",
+    id: "nudges",
+    icon: Sparkles,
+    title: "AI Nudges & Ask Grandma",
+    body: "Get gentle, memory-grounded conversation ideas and a weekly learning question for elders — no guilt streaks, no repetitive prompts.",
   },
   {
-    id: "continue",
+    id: "chains",
+    icon: GitCommitHorizontal,
+    title: "Voice Message Chains",
+    body: "Pass a family story forward with your own voice reply or question. Only the single message you choose is shared — never unrelated private messages.",
+  },
+  {
+    id: "memories",
+    icon: BookHeart,
+    title: "Family Memories & Ask BaatLoop",
+    body: "Preserve recipes, traditions, and uploaded documents across Indian languages. Ask questions anytime and get cited answers backed by original sources.",
+  },
+  {
+    id: "challenges",
+    icon: HeartHandshake,
+    title: "Call Challenges & Connection Score",
+    body: "Try six warm family challenges with transparent verification badges and a weekly 0–100 score that values participation, never raw call duration.",
+  },
+  {
+    id: "generations",
     icon: Users,
-    title: "Relay & Three Generations",
-    body: "Exchange multilingual voice messages, compare perspectives across generations, and listen to AI-narrated Family Roundtables.",
+    title: "Three Generations",
+    body: "Ask one question across generations, compare viewpoints side by side in every language, and listen to a clearly labelled AI-narrated Family Roundtable.",
   },
 ] as const;
 
 const STEPS = [
-  { title: "Record", body: "Tap the microphone and talk, just as you would on a call." },
-  { title: "We prepare it", body: "BaatLoop writes out what was said and translates it. The original is always kept." },
-  { title: "Family listens", body: "Each person hears your voice and reads or listens in their own language." },
+  {
+    title: "Discover a reason",
+    body: "BaatLoop surfaces a gentle nudge, weekly Ask Grandma question, or family challenge grounded in what your circle has shared.",
+  },
+  {
+    title: "Connect live or asynchronously",
+    body: "Jump into an in-app audio/video call or record a multilingual voice note and pass it forward as a Voice Chain.",
+  },
+  {
+    title: "Preserve & keep going",
+    body: "Approve meaningful stories into Family Memories so Ask BaatLoop can cite them — sparking your next conversation naturally.",
+  },
 ] as const;
 
-function RelayPreview() {
+function HeroPreview() {
   return (
-    <div className="relative mx-auto w-full max-w-md" role="img" aria-label="Example: a Kannada voice message from Meera shown with its English translation">
-      <div className="absolute -inset-3 -z-10 rounded-[28px] bg-surface-warm sm:-inset-5" aria-hidden="true" />
+    <div
+      className="relative mx-auto w-full max-w-md space-y-3"
+      role="img"
+      aria-label="Example: a Kannada voice message from Meera with English translation, linked to BaatLoop's call and memory loop"
+    >
+      <div className="pointer-events-none absolute -inset-2 -z-10 rounded-[28px] bg-surface-warm sm:-inset-4" aria-hidden="true" />
       <div className="card-surface p-4 sm:p-5" aria-hidden="true">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <FamilyAvatar name="Meera" />
           <div className="min-w-0 flex-1">
             <p className="font-semibold text-ink">Meera</p>
             <p className="text-xs text-meta">Today, 8:12 am</p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-terracotta-soft px-2.5 py-1 text-xs font-semibold text-terracotta-dark">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-terracotta-soft px-2.5 py-1 text-xs font-semibold text-terracotta-dark">
             <Mic className="size-3.5" />
-            Original · Kannada
+            Kannada
           </span>
         </div>
         <div className="mt-4 flex items-center gap-3 rounded-xl bg-surface-warm p-3.5">
@@ -73,20 +118,35 @@ function RelayPreview() {
           </div>
           <span className="tabular text-xs text-meta">0:14</span>
         </div>
-        <div className="mt-3 rounded-xl border border-border bg-surface-warm p-3.5">
-          <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">Transcript · Kannada</p>
-          <p className="mt-1 text-base text-ink">ನಮಸ್ಕಾರ, ಹೇಗಿದ್ದೀಯ? ಇವತ್ತು ಊಟ ಮಾಡಿದ್ಯಾ?</p>
+        <div className="mt-3 rounded-xl border border-border bg-surface-warm p-3">
+          <p className="text-[11px] font-semibold tracking-wide text-ink-soft uppercase">Original transcript</p>
+          <p className="mt-1 text-[15px] text-ink">ನಮಸ್ಕಾರ, ಹೇಗಿದ್ದೀಯ? ಇವತ್ತು ಊಟ ಮಾಡಿದ್ಯಾ?</p>
         </div>
-        <div className="mt-3 rounded-xl border border-sage/40 bg-sage-soft p-3.5">
-          <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-sage-deep uppercase">
+        <div className="mt-2.5 rounded-xl border border-sage/40 bg-sage-soft p-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-sage-deep uppercase">
             <Languages className="size-3.5" />
             English translation
           </p>
-          <p className="mt-1 text-base text-ink">Hello, how are you? Did you eat today?</p>
-          <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-sage-deep">
-            <Headphones className="size-4" />
-            Listen in English
+          <p className="mt-1 text-[15px] text-ink">Hello, how are you? Did you eat today?</p>
+          <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-sage-deep">
+            <Headphones className="size-3.5" />
+            Listen in English · original voice always kept
           </p>
+        </div>
+      </div>
+
+      <div className="card-surface grid grid-cols-3 gap-2 p-3 text-center" aria-hidden="true">
+        <div className="rounded-xl bg-ochre-soft px-2 py-2.5">
+          <Sparkles className="mx-auto size-4 text-terracotta-dark" />
+          <p className="mt-1 text-[11px] font-bold text-ink">AI Nudge</p>
+        </div>
+        <div className="rounded-xl bg-terracotta-soft px-2 py-2.5">
+          <PhoneCall className="mx-auto size-4 text-terracotta-dark" />
+          <p className="mt-1 text-[11px] font-bold text-ink">Call or Chain</p>
+        </div>
+        <div className="rounded-xl bg-sage-soft px-2 py-2.5">
+          <Compass className="mx-auto size-4 text-sage-deep" />
+          <p className="mt-1 text-[11px] font-bold text-ink">Saved Memory</p>
         </div>
       </div>
     </div>
@@ -95,12 +155,15 @@ function RelayPreview() {
 
 function Landing() {
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="min-h-dvh overflow-x-clip bg-background">
       <header className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-9">
-        <Link to="/" className="rounded-lg" aria-label="BaatLoop home">
+        <Link to="/" className="shrink-0 rounded-lg" aria-label="BaatLoop home">
           <Logo />
         </Link>
         <nav className="flex items-center gap-1 sm:gap-2" aria-label="Site">
+          <Button asChild variant="ghost" className="hidden text-ink md:inline-flex">
+            <a href="#features">Features</a>
+          </Button>
           <Button asChild variant="ghost" className="hidden text-ink sm:inline-flex">
             <a href="#how-it-works">How it works</a>
           </Button>
@@ -118,17 +181,17 @@ function Landing() {
       </header>
 
       <main>
-        <section className="mx-auto grid max-w-[1280px] items-center gap-10 px-4 pt-8 pb-14 sm:px-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16 lg:px-9 lg:pt-16 lg:pb-24">
-          <div>
-            <p className="text-sm font-semibold tracking-wide text-terracotta-dark uppercase">
-              Family Memory Engine · Ask BaatLoop · Quests · Relay · 3 Gen
+        <section className="mx-auto grid max-w-[1280px] items-center gap-10 px-4 pt-8 pb-14 sm:px-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16 lg:px-9 lg:pt-14 lg:pb-24">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold tracking-wide text-terracotta-dark uppercase sm:text-sm">
+              Live calls · AI nudges · Voice chains · Family memories
             </p>
-            <h1 className="mt-3 text-[38px] leading-[1.06] font-extrabold text-balance text-ink sm:text-[54px]">
-              Your family's memories. One intelligent conversation.
+            <h1 className="mt-3 text-[36px] leading-[1.08] font-extrabold text-balance text-ink sm:text-[52px]">
+              Discover a reason to connect. Keep every story alive.
             </h1>
-            <p className="mt-5 max-w-xl text-lg text-pretty text-ink-soft">
-              Keep family conversations going across Indian languages, share small daily quests, and discover three
-              generations of perspectives — with original voices always preserved.
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-pretty text-ink-soft sm:text-lg">
+              Call family inside the app, pass multilingual voice notes forward, ask elders weekly questions, and preserve
+              recipes, traditions, and stories in a searchable family memory — across Indian languages.
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <Button asChild size="lg">
@@ -142,22 +205,23 @@ function Landing() {
               </Button>
             </div>
           </div>
-          <RelayPreview />
+          <HeroPreview />
         </section>
 
-        <section className="border-y border-border bg-card" aria-labelledby="features-title">
+        <section id="features" className="scroll-mt-6 border-y border-border bg-card" aria-labelledby="features-title">
           <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 lg:px-9 lg:py-20">
-            <h2 id="features-title" className="max-w-xl text-3xl font-extrabold text-balance text-ink">
-              Made for the way families actually talk
+            <p className="text-xs font-semibold tracking-wide text-terracotta-dark uppercase">Built to call family more</p>
+            <h2 id="features-title" className="mt-2 max-w-2xl text-3xl font-extrabold text-balance text-ink">
+              Everything that helps a family stay close
             </h2>
-            <ul className="mt-8 grid gap-4 md:grid-cols-3">
+            <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {FEATURES.map((f) => (
-                <li key={f.id} id={f.id} className="rounded-2xl border border-border bg-background p-5 sm:p-6">
+                <li key={f.id} id={f.id} className="flex h-full flex-col rounded-2xl border border-border bg-background p-5 sm:p-6">
                   <span className="flex size-12 items-center justify-center rounded-xl bg-terracotta-soft text-terracotta-dark">
                     <f.icon className="size-6" aria-hidden="true" />
                   </span>
-                  <h3 className="mt-4 text-xl font-bold text-ink">{f.title}</h3>
-                  <p className="mt-2 text-ink-soft">{f.body}</p>
+                  <h3 className="mt-4 text-lg font-bold text-ink">{f.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-ink-soft">{f.body}</p>
                 </li>
               ))}
             </ul>
@@ -165,7 +229,7 @@ function Landing() {
         </section>
 
         <section id="how-it-works" className="mx-auto max-w-[1280px] scroll-mt-6 px-4 py-14 sm:px-6 lg:px-9 lg:py-20">
-          <h2 className="text-3xl font-extrabold text-ink">How it works</h2>
+          <h2 className="text-3xl font-extrabold text-ink">How the loop works</h2>
           <ol className="mt-8 grid gap-6 md:grid-cols-3">
             {STEPS.map((s, i) => (
               <li key={s.title} className="flex gap-4 md:flex-col">
@@ -174,23 +238,24 @@ function Landing() {
                 </span>
                 <div>
                   <h3 className="text-xl font-bold text-ink">{s.title}</h3>
-                  <p className="mt-1.5 text-ink-soft">{s.body}</p>
+                  <p className="mt-1.5 text-sm leading-relaxed text-ink-soft sm:text-[15px]">{s.body}</p>
                 </div>
               </li>
             ))}
           </ol>
         </section>
 
-        <section className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-9" aria-label="Privacy">
+        <section id="privacy" className="mx-auto max-w-[1280px] scroll-mt-6 px-4 sm:px-6 lg:px-9" aria-label="Privacy">
           <div className="flex flex-col gap-4 rounded-2xl bg-sage-soft p-5 sm:flex-row sm:items-center sm:p-7">
             <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-card text-sage-deep">
               <ShieldCheck className="size-6" aria-hidden="true" />
             </span>
             <div>
               <h2 className="text-xl font-bold text-ink">Your family's words stay your family's.</h2>
-              <p className="mt-1 text-ink">
-                Messages are shared only inside your circle. Nothing is sent, translated aloud or called without you
-                choosing it, and the original recording is always kept alongside any translation.
+              <p className="mt-1 text-sm leading-relaxed text-ink sm:text-[15px]">
+                BaatLoop never places automated phone calls, never clones a voice, and never listens to or records your
+                live calls. Forwarding shares only the single message you pick, every saved memory needs your approval,
+                and original voice recordings are always kept alongside translations.
               </p>
             </div>
           </div>
@@ -200,10 +265,11 @@ function Landing() {
           <h2 className="mx-auto max-w-lg text-3xl font-extrabold text-balance text-ink">
             A little hello goes a long way.
           </h2>
-          <p className="mx-auto mt-3 max-w-md text-ink-soft">Set up your family's space in a couple of minutes.</p>
+          <p className="mx-auto mt-3 max-w-md text-ink-soft">Set up your private family circle in a couple of minutes.</p>
           <Button asChild size="lg" className="mt-6 w-full sm:w-auto">
             <Link to="/auth" search={{ mode: "signup" }}>
               Start a family circle
+              <ArrowRight aria-hidden="true" />
             </Link>
           </Button>
         </section>
@@ -212,7 +278,7 @@ function Landing() {
       <footer className="border-t border-border">
         <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-3 px-4 py-6 text-sm text-ink-soft sm:flex-row sm:items-center sm:px-6 lg:px-9">
           <Logo />
-          <p>One family. Many languages. Countless conversations.</p>
+          <p>One family. Many languages. Every story remembered.</p>
         </div>
       </footer>
     </div>

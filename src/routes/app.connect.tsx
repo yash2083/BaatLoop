@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Award,
   CalendarClock,
-  CheckCircle2,
+  Circle,
   HeartHandshake,
   Info,
   Loader2,
@@ -88,16 +88,16 @@ function ScoreCard({ score }: { score: ConnectionScore }) {
     score.delta > 0 ? `+${score.delta} vs last week` : score.delta < 0 ? `${score.delta} vs last week` : "Same as last week";
   return (
     <section className="card-surface p-4 sm:p-5" aria-labelledby="conn-score-title">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="min-w-0">
           <p className="text-xs font-semibold tracking-wide text-meta uppercase">This week · {score.weekKey}</p>
           <h2 id="conn-score-title" className="mt-0.5 flex items-center gap-2 text-xl font-bold text-ink">
-            <HeartHandshake className="size-5 text-terracotta-dark" aria-hidden="true" />
-            Family Connection Score
+            <HeartHandshake className="size-5 shrink-0 text-terracotta-dark" aria-hidden="true" />
+            <span>Family Connection Score</span>
           </h2>
         </div>
-        <div className="text-right">
-          <p className="tabular text-3xl font-extrabold text-ink">
+        <div className="shrink-0 text-left sm:text-right">
+          <p className="tabular whitespace-nowrap text-3xl font-extrabold text-ink">
             {score.score}
             <span className="text-base font-semibold text-meta"> / 100</span>
           </p>
@@ -131,7 +131,7 @@ function ScoreCard({ score }: { score: ConnectionScore }) {
           <p className="tabular mt-0.5 text-lg font-extrabold text-ink">{score.metrics.memoriesContributed}</p>
         </div>
         <div className="flex flex-col justify-between rounded-xl bg-surface-warm p-3">
-          <p className="text-xs text-meta">Chains forwarded</p>
+          <p className="text-xs text-meta">Voice chains</p>
           <p className="tabular mt-0.5 text-lg font-extrabold text-ink">{score.metrics.chainsForwarded}</p>
         </div>
       </div>
@@ -166,7 +166,12 @@ function ScoreCard({ score }: { score: ConnectionScore }) {
           <p className="mb-2 text-xs font-semibold tracking-wide text-meta uppercase">Family milestones</p>
           <div className="flex flex-wrap gap-2">
             {score.milestones.map((m) => (
-              <StatusBadge key={m.key} tone={m.achieved ? "positive" : "neutral"} icon={m.achieved ? Award : CheckCircle2}>
+              <StatusBadge
+                key={m.key}
+                tone={m.achieved ? "positive" : "neutral"}
+                icon={m.achieved ? Award : Circle}
+                className={m.achieved ? "" : "border border-dashed border-border bg-background text-meta"}
+              >
                 {m.label}
               </StatusBadge>
             ))}
@@ -495,7 +500,7 @@ function ConnectPage() {
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader
         title="Connect"
-        description="In-app WebRTC audio/video calls, scheduled family calls, AI Call Companion, and your weekly Family Connection Score."
+        description="In-app audio & video calls, scheduled family calls, AI Call Companion, and your weekly Family Connection Score."
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => openQuickStart("audio")} disabled={!circleId}>
@@ -598,7 +603,12 @@ function ConnectPage() {
                           {room.scheduledFor ? ` · ${formatWhen(room.scheduledFor)}` : ""}
                         </p>
                       </div>
-                      <StatusBadge tone={STATUS_TONE[room.status]}>{room.status}</StatusBadge>
+                      <StatusBadge
+                        tone={STATUS_TONE[room.status]}
+                        className={STATUS_TONE[room.status] === "neutral" ? "border border-border bg-card text-ink-soft" : ""}
+                      >
+                        {room.status}
+                      </StatusBadge>
                     </div>
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       {room.participants.map((p) => (
@@ -770,7 +780,12 @@ function ConnectPage() {
                           {room.durationSeconds != null ? ` · ${formatDuration(room.durationSeconds)}` : ""}
                         </p>
                       </div>
-                      <StatusBadge tone={STATUS_TONE[room.status]}>{room.status}</StatusBadge>
+                      <StatusBadge
+                        tone={STATUS_TONE[room.status]}
+                        className={STATUS_TONE[room.status] === "neutral" ? "border border-border bg-card text-ink-soft" : ""}
+                      >
+                        {room.status}
+                      </StatusBadge>
                     </div>
                     {room.aiCompanionNotes ? (
                       <p className="mt-2 rounded-lg bg-card p-2 text-xs text-ink">{room.aiCompanionNotes}</p>
@@ -798,11 +813,8 @@ function ConnectPage() {
               </ul>
             )}
           </section>
-        </div>
 
-        <div className="space-y-5 lg:col-span-5">
-          {scoreQ.data ? <ScoreCard score={scoreQ.data} /> : null}
-          <section className="rounded-2xl bg-surface-warm p-4 text-sm text-ink">
+          <section className="rounded-2xl border border-border bg-surface-warm p-4 text-sm text-ink sm:p-5">
             <h2 className="font-bold">Keep the loop going</h2>
             <p className="mt-1 text-muted-foreground">
               Missed someone live? Pass a voice message forward in Voice Chains, or save a family story for review.
@@ -819,6 +831,10 @@ function ConnectPage() {
               </Button>
             </div>
           </section>
+        </div>
+
+        <div className="space-y-5 lg:col-span-5">
+          {scoreQ.data ? <ScoreCard score={scoreQ.data} /> : null}
         </div>
       </div>
 

@@ -104,7 +104,7 @@ function FamilyPage() {
         </ul>
         {members.length === 1 ? (
           <p className="mt-4 rounded-xl bg-surface-warm p-4 text-ink">
-            It's just you for now. Invite a relative to unlock Pass the Conversation, shared Family Quests, and Three
+            It's just you for now. Invite a relative to unlock Voice Chains, live family calls, Family Quests, and Three
             Generations comparisons.
           </p>
         ) : null}
