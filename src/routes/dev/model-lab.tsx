@@ -57,7 +57,7 @@ const TEST_CASES: Record<ModelType, { id: string; label: string; input: string }
     {
       id: "structured-reply",
       label: "Structured reply draft",
-      input: 'Draft a reply to "I will make ellu bella for Sankranti." Return JSON with tone, reply and language.',
+      input: 'Draft a reply in English to "I will make ellu bella for Sankranti." Return JSON with tone, reply and language.',
     },
   ],
   decision: [

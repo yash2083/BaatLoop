@@ -45,7 +45,11 @@ async def run_model_evaluation(
             messages=[
                 {
                     "role": "system",
-                    "content": "You are running a synthetic evaluation for BaatLoop. Keep responses brief and warm.",
+                    "content": (
+                        "You are running a synthetic evaluation for BaatLoop. "
+                        "Keep responses brief and warm. "
+                        "Always reply in the same language as the input message unless another language is explicitly requested."
+                    ),
                 },
                 {"role": "user", "content": synthetic_input},
             ],
