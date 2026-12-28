@@ -303,6 +303,8 @@ class UserSettingsOut(CamelModel):
     quiet_hours_enabled: bool
     quiet_from: str
     quiet_to: str
+    track_connection_activity: bool = True
+    nudge_frequency: Literal["daily", "weekly", "off"] = "weekly"
 
 
 class UserSettingsPatch(CamelModel):
@@ -317,6 +319,8 @@ class UserSettingsPatch(CamelModel):
     quiet_hours_enabled: bool | None = None
     quiet_from: str | None = None
     quiet_to: str | None = None
+    track_connection_activity: bool | None = None
+    nudge_frequency: Literal["daily", "weekly", "off"] | None = None
 
 
 class NotificationOut(CamelModel):
@@ -517,6 +521,8 @@ class QuestCreateIn(CamelModel):
     quest_type: QuestType = "daily"
     due_date: str | None = None
     points_reward: int | None = Field(default=None, ge=5, le=200)
+    challenge_kind: str = "standard"
+    objective_type: str | None = None
 
 
 class QuestGenerateIn(CamelModel):
@@ -567,6 +573,10 @@ class FamilyQuestOut(CamelModel):
     source_conversation_id: str | None = None
     source_activity_id: str | None = None
     source_memory_ids: list[str] = Field(default_factory=list)
+    challenge_kind: str = "standard"
+    verification_source: str = "self_reported"
+    objective_type: str | None = None
+    linked_room_id: str | None = None
     participants: list[QuestParticipantOut]
     responses: list[QuestResponseOut]
     my_status: str

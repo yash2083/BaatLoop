@@ -201,6 +201,16 @@ async def send_voice_message(
     await storage_service.put_bytes("message-audio", key, data, content_type)
     msg.original_audio_path = key
     conv.updated_at = utcnow()
+    from app.services.connection_score import record_connection_event
+
+    await record_connection_event(
+        db,
+        circle_id=conv.circle_id,
+        user_id=user.id,
+        event_type="voice_message",
+        ref_id=msg.id,
+        verification="verified",
+    )
     await db.commit()
     await db.refresh(msg)
 

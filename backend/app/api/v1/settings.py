@@ -22,6 +22,8 @@ def _to_out(s: UserSettings) -> UserSettingsOut:
         quiet_hours_enabled=s.quiet_hours_enabled,
         quiet_from=s.quiet_from,
         quiet_to=s.quiet_to,
+        track_connection_activity=bool(s.track_connection_activity),
+        nudge_frequency=(s.nudge_frequency or "weekly"),  # type: ignore[arg-type]
     )
 
 

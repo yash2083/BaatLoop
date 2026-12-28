@@ -60,6 +60,8 @@ class UserSettings(Base):
     quiet_hours_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     quiet_from: Mapped[str] = mapped_column(String(10), default="22:00")
     quiet_to: Mapped[str] = mapped_column(String(10), default="07:00")
+    track_connection_activity: Mapped[bool] = mapped_column(Boolean, default=True)
+    nudge_frequency: Mapped[str] = mapped_column(String(16), default="weekly")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
@@ -160,6 +162,16 @@ class Message(Base):
     processing_status: Mapped[str] = mapped_column(PROCESSING_STATUS_ENUM, default="ready")
     failed_steps: Mapped[list[str]] = mapped_column(JSON_DOC, default=list)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    reply_to_message_id: Mapped[str | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    forwarded_from_message_id: Mapped[str | None] = mapped_column(
+        ForeignKey("messages.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    chain_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    addressed_to_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -466,6 +478,10 @@ class FamilyQuest(Base):
     )
     source_activity_id: Mapped[str | None] = mapped_column(UUIDString, nullable=True)
     source_memory_ids: Mapped[list[str]] = mapped_column(JSON_DOC, default=list)
+    challenge_kind: Mapped[str] = mapped_column(String(24), default="quest")  # quest | call_challenge
+    verification_source: Mapped[str] = mapped_column(String(24), default="self_reported")
+    objective_type: Mapped[str] = mapped_column(String(24), default="custom")
+    linked_room_id: Mapped[str | None] = mapped_column(UUIDString, nullable=True)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -715,4 +731,127 @@ class ChatMessage(Base):
     content: Mapped[str] = mapped_column(Text)
     audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     response_metadata: Mapped[dict] = mapped_column(JSON_DOC, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# BaatLoop v5.0: Nudges, WebRTC LiveKit Calling, Ask Grandma & Connection Score
+# ---------------------------------------------------------------------------
+class ConversationNudge(Base):
+    __tablename__ = "conversation_nudges"
+    __table_args__ = (Index("idx_nudges_circle_user", "circle_id", "user_id", "status", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
+    target_member_id: Mapped[str | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    related_memory_id: Mapped[str | None] = mapped_column(
+        ForeignKey("family_memories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    reason: Mapped[str] = mapped_column(Text, default="")
+    suggested_question: Mapped[str] = mapped_column(Text)
+    nudge_type: Mapped[str] = mapped_column(String(32), default="memory_followup")
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    snoozed_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_fingerprint: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    ai_generated: Mapped[bool] = mapped_column(Boolean, default=True)
+    model_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class CallRoom(Base):
+    __tablename__ = "call_rooms"
+    __table_args__ = (Index("idx_call_rooms_circle_created", "circle_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"))
+    created_by: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(180), default="Family call")
+    call_type: Mapped[str] = mapped_column(String(16), default="audio")  # audio | video | group
+    livekit_room_name: Mapped[str] = mapped_column(String(128), unique=True)
+    status: Mapped[str] = mapped_column(String(20), default="ringing")
+    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    recording_consent_all: Mapped[bool] = mapped_column(Boolean, default=False)
+    ai_companion_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class CallParticipant(Base):
+    __tablename__ = "call_participants"
+    __table_args__ = (UniqueConstraint("room_id", "user_id", name="uq_call_room_user"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    room_id: Mapped[str] = mapped_column(ForeignKey("call_rooms.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    invite_status: Mapped[str] = mapped_column(String(20), default="invited")
+    joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CallEvent(Base):
+    __tablename__ = "call_events"
+    __table_args__ = (Index("idx_call_events_room", "room_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    room_id: Mapped[str] = mapped_column(ForeignKey("call_rooms.id", ondelete="CASCADE"))
+    actor_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True, index=True)
+    event_type: Mapped[str] = mapped_column(String(40))
+    payload_json: Mapped[dict] = mapped_column(JSON_DOC, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WeeklyLearningActivity(Base):
+    __tablename__ = "weekly_learning_activities"
+    __table_args__ = (Index("idx_learning_circle_week", "circle_id", "week_key", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"))
+    created_by: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    target_member_id: Mapped[str | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    related_memory_id: Mapped[str | None] = mapped_column(
+        ForeignKey("family_memories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    week_key: Mapped[str] = mapped_column(String(16))
+    category: Mapped[str] = mapped_column(String(32), default="family_history")
+    question: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    answer_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    answer_audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    answer_transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
+    saved_memory_id: Mapped[str | None] = mapped_column(
+        ForeignKey("family_memories.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    shared_with_circle: Mapped[bool] = mapped_column(Boolean, default=True)
+    ai_generated: Mapped[bool] = mapped_column(Boolean, default=True)
+    model_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ConnectionActivityEvent(Base):
+    __tablename__ = "connection_activity_events"
+    __table_args__ = (Index("idx_conn_events_circle_week", "circle_id", "week_key", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    event_type: Mapped[str] = mapped_column(String(32))
+    ref_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    verification: Mapped[str] = mapped_column(String(20), default="verified")
+    week_key: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

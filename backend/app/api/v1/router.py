@@ -2,18 +2,23 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     auth,
+    calls,
+    chains,
     challenge,
     chat,
     circles,
+    connection,
     conversations,
     dev,
     documents,
     dubbing,
     health,
     invites,
+    learning,
     media,
     memories,
     messages,
+    nudges,
     profile,
     quests,
     settings,
@@ -30,6 +35,11 @@ api_router.include_router(profile.router)
 api_router.include_router(circles.router)
 api_router.include_router(invites.router)
 api_router.include_router(conversations.router)
+api_router.include_router(chains.router)
+api_router.include_router(calls.router)
+api_router.include_router(nudges.router)
+api_router.include_router(learning.router)
+api_router.include_router(connection.router)
 api_router.include_router(messages.router)
 api_router.include_router(memories.router)
 api_router.include_router(chat.router)

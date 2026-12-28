@@ -32,6 +32,7 @@ from app.schemas.api import (
     QuestsDashboardOut,
 )
 from app.services.access import require_circle_member
+from app.services.connection_score import record_connection_event
 from app.services.sarvam.chat import ChatModelProvider, strip_json_fence
 from app.services.sarvam.client import check_credit_reserve, record_job_run
 from app.services.sarvam.decisions import DecisionService
@@ -130,6 +131,10 @@ async def _serialize_quest(db: AsyncSession, q: FamilyQuest, viewer_id: str) -> 
         source_conversation_id=q.source_conversation_id,
         source_activity_id=q.source_activity_id,
         source_memory_ids=list(q.source_memory_ids or []),
+        challenge_kind=q.challenge_kind or "standard",
+        verification_source=q.verification_source or "self_reported",
+        objective_type=q.objective_type,
+        linked_room_id=q.linked_room_id,
         participants=participants,
         responses=responses,
         my_status=mine.completion_status if mine else "not_joined",
@@ -229,6 +234,8 @@ async def create_custom_quest(
         points_reward=points_reward,
         ai_generated=False,
         created_by=user.id,
+        challenge_kind=body.challenge_kind,
+        objective_type=body.objective_type,
     )
     db.add(q)
     await db.flush()
@@ -541,10 +548,28 @@ async def submit_quest_response(
             completed_at=utcnow(),
         )
         db.add(qp)
+        q.verification_source = "verified_voice" if audio_path else "self_reported"
+        await record_connection_event(
+            db,
+            circle_id=q.circle_id,
+            user_id=user.id,
+            event_type="quest_completed",
+            ref_id=q.id,
+            verification="verified" if audio_path else "self_reported",
+        )
     elif qp.completion_status != "completed":
         qp.completion_status = "completed"
         qp.points_earned = q.points_reward
         qp.completed_at = utcnow()
+        q.verification_source = "verified_voice" if audio_path else "self_reported"
+        await record_connection_event(
+            db,
+            circle_id=q.circle_id,
+            user_id=user.id,
+            event_type="quest_completed",
+            ref_id=q.id,
+            verification="verified" if audio_path else "self_reported",
+        )
 
     q.status = "completed" if q.quest_type == "individual" else q.status
     await db.commit()
@@ -594,3 +619,71 @@ async def start_conversation_from_quest(
         linked_quest_id=conv.linked_quest_id,
         member_ids=[user.id],
     )
+
+
+CALL_CHALLENGE_PRESETS = [
+    {
+        "key": "five_minute_connect",
+        "title": "5-Minute Connect",
+        "description": "Call one family member for a quick, unhurried check-in.",
+        "category": "daily_connection",
+        "objectiveType": "call",
+        "questType": "daily",
+        "difficulty": "easy",
+    },
+    {
+        "key": "grandmas_stories",
+        "title": "Grandma's Stories",
+        "description": "Learn one childhood story from a grandparent or elder.",
+        "category": "childhood_stories",
+        "objectiveType": "ask_grandma",
+        "questType": "weekly",
+        "difficulty": "medium",
+    },
+    {
+        "key": "sunday_family_hour",
+        "title": "Sunday Family Hour",
+        "description": "Organise a group family conversation with 2+ relatives.",
+        "category": "daily_connection",
+        "objectiveType": "group_call",
+        "questType": "group",
+        "difficulty": "medium",
+    },
+    {
+        "key": "recipe_exchange",
+        "title": "Recipe Exchange",
+        "description": "Call or send a voice note to learn one traditional family recipe.",
+        "category": "family_traditions",
+        "objectiveType": "recipe",
+        "questType": "weekly",
+        "difficulty": "medium",
+    },
+    {
+        "key": "generations_connect",
+        "title": "Generations Connect",
+        "description": "Ask three generations the same question inside Three Generations.",
+        "category": "generational_learning",
+        "objectiveType": "voice_chain",
+        "questType": "group",
+        "difficulty": "deep",
+    },
+    {
+        "key": "just_checking_in",
+        "title": "Just Checking In",
+        "description": "Reach out to someone in your circle without needing a special reason.",
+        "category": "daily_connection",
+        "objectiveType": "call",
+        "questType": "daily",
+        "difficulty": "easy",
+    },
+]
+
+
+@router.get("/circles/{circle_id}/challenge-presets")
+async def list_call_challenge_presets(
+    circle_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, str]]:
+    await require_circle_member(db, circle_id, user.id)
+    return CALL_CHALLENGE_PRESETS

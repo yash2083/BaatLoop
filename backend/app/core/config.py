@@ -89,6 +89,12 @@ class Settings(BaseSettings):
     twilio_whatsapp_from: str = ""  # e.g. whatsapp:+14155238886
     public_backend_url: str = ""  # used for Twilio signature check & signed MediaUrl callbacks
 
+    # LiveKit WebRTC SFU for in-app 1:1 & group audio/video family calls (NOT PSTN / telephony).
+    livekit_url: str = ""
+    livekit_api_key: str = ""
+    livekit_api_secret: str = ""
+    livekit_token_ttl_seconds: int = 3600
+
     # Private storage & upload guardrails.
     storage_backend: str = "local"  # "local" or "supabase"
     local_storage_dir: str = "./.storage"

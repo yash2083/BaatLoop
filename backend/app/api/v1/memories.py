@@ -26,6 +26,7 @@ from app.schemas.api import (
     MemorySearchIn,
 )
 from app.services.access import require_circle_member
+from app.services.connection_score import record_connection_event
 from app.services.memory.extractor import MemoryExtractor
 from app.services.memory.indexer import index_memory, purge_memory_chunks
 from app.services.memory.rag import RetrievedChunk, hybrid_search
@@ -236,6 +237,7 @@ async def create_memory(
 
     if body.approve_immediately:
         await index_memory(db, mem, embedder=embedder, settings=settings)
+        await record_connection_event(db, circle_id=body.circle_id, user_id=user.id, event_type="memory_approved", ref_id=mem.id)
 
     await db.commit()
     await db.refresh(mem)
@@ -457,6 +459,7 @@ async def approve_memory(
         mem.approval_status = "approved"
         await db.flush()
         await index_memory(db, mem, embedder=embedder, settings=settings)
+        await record_connection_event(db, circle_id=mem.circle_id, user_id=user.id, event_type="memory_approved", ref_id=mem.id)
     elif body.decision == "reject":
         mem.approval_status = "rejected"
         await purge_memory_chunks(db, mem.id)
