@@ -5,8 +5,8 @@ import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { startSession } from "@/features/session/session";
-import { ApiError } from "@/lib/api/client";
+import { endSession, startSession } from "@/features/session/session";
+import { ApiError, friendlyError } from "@/lib/api/client";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { DEMO_MODE, service } from "@/services";
@@ -200,8 +200,13 @@ function AuthPage() {
       if (invite) void navigate({ to: "/invite/$token", params: { token: invite } });
       else if (signup || !firstCircle) void navigate({ to: "/onboarding" });
       else void navigate({ to: "/app/home" });
-    } catch {
-      setAuthError("We couldn't sign you in right now. Check that the backend is running and try again.");
+    } catch (err) {
+      endSession();
+      if (err instanceof ApiError) {
+        setAuthError(friendlyError(err));
+      } else {
+        setAuthError("We couldn't reach the authentication or backend service. Please try again.");
+      }
       setBusy(false);
     }
   };

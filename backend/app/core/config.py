@@ -111,6 +111,16 @@ class Settings(BaseSettings):
         clean = "/" + v.strip("/")
         return clean if clean != "/" else ""
 
+    @field_validator("database_url")
+    @classmethod
+    def normalize_database_url(cls, v: str) -> str:
+        clean = v.strip().strip('"').strip("'")
+        if clean.startswith("postgres://"):
+            return "postgresql+asyncpg://" + clean[len("postgres://") :]
+        if clean.startswith("postgresql://"):
+            return "postgresql+asyncpg://" + clean[len("postgresql://") :]
+        return clean
+
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.frontend_origins.split(",") if o.strip()]
