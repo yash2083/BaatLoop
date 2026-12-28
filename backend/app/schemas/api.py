@@ -521,7 +521,7 @@ class QuestCreateIn(CamelModel):
     quest_type: QuestType = "daily"
     due_date: str | None = None
     points_reward: int | None = Field(default=None, ge=5, le=200)
-    challenge_kind: str = "standard"
+    challenge_kind: str = "quest"
     objective_type: str | None = None
 
 
@@ -573,7 +573,7 @@ class FamilyQuestOut(CamelModel):
     source_conversation_id: str | None = None
     source_activity_id: str | None = None
     source_memory_ids: list[str] = Field(default_factory=list)
-    challenge_kind: str = "standard"
+    challenge_kind: str = "quest"
     verification_source: str = "self_reported"
     objective_type: str | None = None
     linked_room_id: str | None = None

@@ -34,6 +34,17 @@ interface Errors {
   confirm?: string;
 }
 
+function friendlyAuthError(status: number, raw: string, code?: string): string {
+  const lower = `${code ?? ""} ${raw}`.toLowerCase();
+  if (status === 429 || lower.includes("over_email_send_rate_limit") || lower.includes("rate limit")) {
+    return "Email limit reached on the auth provider (default Supabase email allows only ~2 emails per hour). If you already have an account, switch to Sign in; otherwise wait a bit and try again, or disable Confirm email / connect custom SMTP in Supabase Auth.";
+  }
+  if (lower.includes("email not confirmed")) {
+    return "Please verify your email address first using the confirmation link in your inbox (or turn off Confirm email in Supabase Auth for testing).";
+  }
+  return raw || "Could not sign in. Check your credentials.";
+}
+
 function AuthPage() {
   const { mode = "login", invite } = Route.useSearch();
   const navigate = useNavigate();
@@ -66,13 +77,18 @@ function AuthPage() {
     }
     setBusy(true);
     try {
-      const resp = await fetch(`${supabaseUrl}/auth/v1/recover`, {
+      const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/auth?mode=login` : "";
+      const recoverUrl = redirectTo
+        ? `${supabaseUrl}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`
+        : `${supabaseUrl}/auth/v1/recover`;
+      const resp = await fetch(recoverUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: supabaseAnon },
         body: JSON.stringify({ email: cleanEmail }),
       });
       if (!resp.ok) {
-        setAuthError("Could not send the reset link right now. Please try again.");
+        const data = (await resp.json().catch(() => ({}))) as { msg?: string; error_description?: string; error_code?: string };
+        setAuthError(friendlyAuthError(resp.status, data.error_description ?? data.msg ?? "Could not send the reset link right now.", data.error_code));
       } else {
         setAuthNotice("If an account exists for that email, we sent a password reset link.");
       }
@@ -112,7 +128,10 @@ function AuthPage() {
       let expiresIn: number | undefined;
 
       if (hasSupabase) {
-        const endpoint = signup ? `${supabaseUrl}/auth/v1/signup` : `${supabaseUrl}/auth/v1/token?grant_type=password`;
+        const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/auth?mode=login` : "";
+        const endpoint = signup
+          ? `${supabaseUrl}/auth/v1/signup${redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : ""}`
+          : `${supabaseUrl}/auth/v1/token?grant_type=password`;
         const resp = await fetch(endpoint, {
           method: "POST",
           headers: {
@@ -121,16 +140,19 @@ function AuthPage() {
           },
           body: JSON.stringify({ email: cleanEmail, password }),
         });
-        const data = (await resp.json()) as {
+        const data = (await resp.json().catch(() => ({}))) as {
           access_token?: string;
           refresh_token?: string;
           expires_in?: number;
           id?: string;
           msg?: string;
           error_description?: string;
+          error_code?: string;
         };
         if (!resp.ok) {
-          setAuthError(data.error_description ?? data.msg ?? "Could not sign in. Check your credentials.");
+          setAuthError(
+            friendlyAuthError(resp.status, data.error_description ?? data.msg ?? "Could not sign in. Check your credentials.", data.error_code),
+          );
           setBusy(false);
           return;
         }
@@ -141,7 +163,9 @@ function AuthPage() {
             setBusy(false);
             return;
           }
-          setAuthError(data.error_description ?? data.msg ?? "Could not sign in. Check your credentials.");
+          setAuthError(
+            friendlyAuthError(resp.status, data.error_description ?? data.msg ?? "Could not sign in. Check your credentials.", data.error_code),
+          );
           setBusy(false);
           return;
         }

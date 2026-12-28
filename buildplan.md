@@ -23,7 +23,7 @@ All migrations are applied live on Supabase project `vwntoszcnkzboiajstnm` (`ap-
 
 ### Key `0007` schema details
 - **Alters `messages`:** `reply_to_message_id`, `forwarded_from_message_id`, `chain_note`, `addressed_to_user_id` (+ indexes).
-- **Alters `family_quests`:** `challenge_kind` (`check in ('quest','call_challenge')`), `verification_source` (`check in ('self_reported','verified_call','verified_voice','verified_memory')`), `objective_type` (`check in ('call','voice_chain','ask_grandma','group_call','recipe','custom')`), `linked_room_id`. *(Note: `schemas/api.py` currently defaults `challenge_kind` to `"standard"` — should be aligned to `"quest"` in a follow-up fix.)*
+- **Alters `family_quests`:** `challenge_kind` (`check in ('quest','call_challenge')`), `verification_source` (`check in ('self_reported','verified_call','verified_voice','verified_memory')`), `objective_type` (`check in ('call','voice_chain','ask_grandma','group_call','recipe','custom')`), `linked_room_id`.
 - **Alters `user_settings`:** `track_connection_activity` (bool default `true`), `nudge_frequency` (`daily` | `weekly` | `off`, default `weekly`).
 
 ---

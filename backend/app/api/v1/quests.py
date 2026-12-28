@@ -131,7 +131,7 @@ async def _serialize_quest(db: AsyncSession, q: FamilyQuest, viewer_id: str) -> 
         source_conversation_id=q.source_conversation_id,
         source_activity_id=q.source_activity_id,
         source_memory_ids=list(q.source_memory_ids or []),
-        challenge_kind=q.challenge_kind or "standard",
+        challenge_kind=q.challenge_kind or "quest",
         verification_source=q.verification_source or "self_reported",
         objective_type=q.objective_type,
         linked_room_id=q.linked_room_id,
@@ -234,8 +234,8 @@ async def create_custom_quest(
         points_reward=points_reward,
         ai_generated=False,
         created_by=user.id,
-        challenge_kind=body.challenge_kind,
-        objective_type=body.objective_type,
+        challenge_kind=body.challenge_kind if body.challenge_kind in ("quest", "call_challenge") else "quest",
+        objective_type=body.objective_type or "custom",
     )
     db.add(q)
     await db.flush()

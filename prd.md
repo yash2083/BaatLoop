@@ -62,6 +62,6 @@ BaatLoop combines the **Family Memory Engine** (`pgvector 0.8.2` + `embeddinggem
 - **Live Chrome QA:** Full v5.0 flow QA + desktop (`1440×900`), compact laptop (`1024×768`), tablet (`768×1024`), and mobile (`390×844`) visual audit & re-verification passed with **0 console errors** and **0 failed API requests** (`4xx`/`5xx`).
 - **Known limitations:**
   1. Live two-way audio/video streaming on `/app/connect` has **not yet been tested between 2 separate authenticated accounts** (LiveKit Cloud credentials are configured and accepted locally with `ListRooms` HTTP `200`).
-  2. Minor schema/default mismatch spotted during docs audit: `backend/app/schemas/api.py` defaults `challenge_kind` to `"standard"`, while the `0007` Postgres CHECK constraint expects `'quest'` or `'call_challenge'` (preset creation explicitly sends `'call_challenge'`, so presets work, but omitting `challengeKind` on raw `POST /quests` would fail the CHECK constraint until aligned).
+  2. Supabase's built-in Auth SMTP allows only ~2 confirmation/recovery emails per hour unless custom SMTP is connected or **Confirm email** is turned off during testing.
   3. Chrome DevTools `evaluate_script` was blocked by a local permission rule during QA, so mobile overflow was verified visually from full-page `390×844` screenshots.
   4. Supabase Auth advisor has a pre-existing dashboard toggle warning (`auth_leaked_password_protection`).
