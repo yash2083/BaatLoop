@@ -6,6 +6,7 @@ import type {
   Conversation,
   ConversationMessage,
   DailyPrompt,
+  DictateResult,
   ExtractedFields,
   FamilyCircle,
   FamilyDocument,
@@ -15,7 +16,9 @@ import type {
   ModelInfo,
   ModelRunResult,
   Profile,
+  UsageSummary,
   UserSettings,
+  WeeklyRecap,
 } from "@/types";
 
 export interface VoiceUpload {
@@ -59,8 +62,11 @@ export interface BaatLoopService {
   ): Promise<ConversationMessage>;
   retryMessage(messageId: string): Promise<ConversationMessage>;
   suggestReplies(messageId: string): Promise<string[]>;
+  dictateAudio(blob: Blob, languageCode: string): Promise<DictateResult>;
+  flagTranslation(messageId: string, languageCode: string): Promise<void>;
 
   getDailyPrompt(circleId: string, index: number): Promise<DailyPrompt>;
+  getWeeklyRecap(circleId: string): Promise<WeeklyRecap>;
   getChallenge(circleId: string): Promise<Challenge>;
   completeChallengeDay(enrolmentId: string, day: number, conversationId?: string): Promise<Challenge>;
   skipChallengeDay(enrolmentId: string, day: number): Promise<Challenge>;
@@ -78,4 +84,5 @@ export interface BaatLoopService {
 
   listModels(): Promise<ModelInfo[]>;
   runModelTest(modelId: string, testCaseId: string, input: string): Promise<ModelRunResult>;
+  getUsageSummary(): Promise<UsageSummary>;
 }

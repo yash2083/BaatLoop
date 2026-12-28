@@ -191,3 +191,28 @@ export interface AppNotification {
   createdAt: string;
   conversationId?: string | null;
 }
+
+export interface DictateResult {
+  rawTranscript: string;
+  polishedText: string;
+  languageCode: LanguageCode;
+  modelId: string;
+}
+
+export interface WeeklyRecap {
+  circleId: string;
+  messageCount: number;
+  summary: string;
+  aiGenerated: boolean;
+  modelId: string | null;
+}
+
+export interface UsageSummary {
+  totalRuns: number;
+  estimatedCreditsSpent: number;
+  creditBudget: number;
+  creditRemainingEstimate: number;
+  warningThreshold: number;
+  reserveThreshold: number;
+  byModel: { modelId: string; runs: number; estimatedCredits: number }[];
+}

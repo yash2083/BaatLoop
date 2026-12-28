@@ -369,11 +369,34 @@ export const mockService: BaatLoopService = {
       "I'll call this weekend so we can talk properly.",
     ];
   },
+  async dictateAudio(_blob, languageCode) {
+    await delay(500);
+    return {
+      rawTranscript: "um hello amma i will call you on sunday evening",
+      polishedText: "Hello Amma, I will call you on Sunday evening.",
+      languageCode,
+      modelId: "sample-dictate",
+    };
+  },
+  async flagTranslation() {
+    await delay(200);
+  },
 
   async getDailyPrompt(_circleId, index) {
     await delay(200);
     const i = ((index % DAILY_PROMPTS.length) + DAILY_PROMPTS.length) % DAILY_PROMPTS.length;
     return { id: `prompt-${i}`, question: DAILY_PROMPTS[i] ?? "" };
+  },
+  async getWeeklyRecap(circleId) {
+    await delay(450);
+    return {
+      circleId,
+      messageCount: 5,
+      summary:
+        "Sample recap: Meera checked in on Arjun's plans for Sankranti, Asha offered to make ellu bella, and everyone shared a short update.",
+      aiGenerated: true,
+      modelId: "sample",
+    };
   },
   async getChallenge(circleId) {
     await delay();
@@ -486,6 +509,18 @@ export const mockService: BaatLoopService = {
       inputTokens: Math.max(8, Math.round(input.length / 4)),
       outputTokens: Math.round(output.length / 4),
       output,
+    };
+  },
+  async getUsageSummary() {
+    await delay(200);
+    return {
+      totalRuns: 0,
+      estimatedCreditsSpent: 0,
+      creditBudget: 2000,
+      creditRemainingEstimate: 2000,
+      warningThreshold: 1500,
+      reserveThreshold: 100,
+      byModel: [],
     };
   },
 };

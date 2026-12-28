@@ -83,8 +83,21 @@ export const httpService: BaatLoopService = {
     return hydrateMessageUrls(msg);
   },
   suggestReplies: (messageId) => apiRequest(`${V1}/messages/${messageId}/suggestions`, { method: "POST" }),
+  dictateAudio: (blob, languageCode) => {
+    const form = new FormData();
+    form.append("audio", blob, "dictation.webm");
+    form.append("languageCode", languageCode);
+    return apiUpload(`${V1}/dictate`, form);
+  },
+  flagTranslation: async (messageId, languageCode) => {
+    await apiRequest(`${V1}/messages/${messageId}/translations/flag`, {
+      method: "POST",
+      body: { targetLanguage: languageCode },
+    });
+  },
 
   getDailyPrompt: (circleId, index) => apiRequest(`${V1}/circles/${circleId}/prompt?index=${index}`),
+  getWeeklyRecap: (circleId) => apiRequest(`${V1}/circles/${circleId}/recap`),
   getChallenge: (circleId) => apiRequest(`${V1}/challenge?circleId=${circleId}`),
   completeChallengeDay: (enrolmentId, day, conversationId) =>
     apiRequest(`${V1}/challenge/${enrolmentId}/complete`, {
@@ -118,4 +131,5 @@ export const httpService: BaatLoopService = {
       method: "POST",
       body: { modelId, testCaseId, input },
     }),
+  getUsageSummary: () => apiRequest(`${V1}/dev/usage`),
 };

@@ -1,6 +1,6 @@
-import { keepPreviousData, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CalendarHeart, Mic, RefreshCw, UserPlus, Users } from "lucide-react";
+import { BookOpenText, CalendarHeart, Loader2, Mic, RefreshCw, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { ChallengeProgress } from "@/components/challenge/ChallengeProgress";
 import { ConversationListItem } from "@/components/conversation/ConversationListItem";
@@ -15,6 +15,7 @@ import { getSession, useSession } from "@/features/session/session";
 import { useActiveCircle } from "@/hooks/use-circle";
 import { formatWhen, greetingFor } from "@/lib/format";
 import { pageMeta } from "@/lib/seo";
+import { service } from "@/services";
 import { challengeQuery, conversationsQuery, membersQuery, promptQuery } from "@/services/queries";
 
 export const Route = createFileRoute("/app/home")({
@@ -40,6 +41,7 @@ function HomePage() {
   const { data: challenge } = useSuspenseQuery(challengeQuery(circleId));
   const [promptIndex, setPromptIndex] = useState(0);
   const prompt = useQuery({ ...promptQuery(circleId, promptIndex), placeholderData: keepPreviousData });
+  const recap = useMutation({ mutationFn: () => service.getWeeklyRecap(circleId) });
   const [inviteOpen, setInviteOpen] = useState(false);
 
   const names = members.map((m) => m.displayName);
@@ -221,6 +223,38 @@ function HomePage() {
             <Button className="mt-4 w-full" variant="outline" onClick={() => setInviteOpen(true)}>
               <UserPlus aria-hidden="true" />
               Invite family
+            </Button>
+          </section>
+
+          <section className="card-surface p-4 sm:p-5" aria-labelledby="recap-title">
+            <h2 id="recap-title" className="flex items-center gap-2 text-lg font-bold text-ink">
+              <BookOpenText className="size-4 text-ink-soft" aria-hidden="true" />
+              Weekly recap
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Opt-in summary of this week's family messages — only visible to you.
+            </p>
+            {recap.data ? (
+              <div className="mt-3 rounded-xl bg-surface-warm p-3 text-sm text-ink">
+                <p className="whitespace-pre-line">{recap.data.summary}</p>
+                {recap.data.aiGenerated ? (
+                  <p className="mt-2 text-xs text-meta">AI-generated summary · {recap.data.messageCount} messages</p>
+                ) : null}
+              </div>
+            ) : null}
+            {recap.isError ? (
+              <p className="mt-2 text-sm text-destructive" role="alert">
+                Couldn't prepare a recap right now.
+              </p>
+            ) : null}
+            <Button
+              variant="outline"
+              className="mt-4 w-full"
+              disabled={recap.isPending}
+              onClick={() => recap.mutate()}
+            >
+              {recap.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <BookOpenText aria-hidden="true" />}
+              {recap.isPending ? "Preparing…" : recap.data ? "Refresh recap" : "Generate weekly recap"}
             </Button>
           </section>
         </div>

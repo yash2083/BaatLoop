@@ -54,3 +54,5 @@ export const notificationsQuery = () =>
   queryOptions({ queryKey: ["notifications"], queryFn: () => service.listNotifications() });
 
 export const modelsQuery = () => queryOptions({ queryKey: ["models"], queryFn: () => service.listModels() });
+
+export const usageQuery = () => queryOptions({ queryKey: ["usage"], queryFn: () => service.getUsageSummary() });

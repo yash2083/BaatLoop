@@ -1,11 +1,14 @@
 import { Headphones, Heart, Mic, Reply, RotateCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
 import { StatusBadge } from "@/components/feedback/StatusBadge";
 import { Button } from "@/components/ui/button";
+import { friendlyError } from "@/lib/api/client";
 import { formatWhen } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { cn } from "@/lib/utils";
+import { service } from "@/services";
 import { isProcessing } from "@/services/queries";
 import type { ConversationMessage, LanguageCode } from "@/types";
 import { AudioPlayer } from "./AudioPlayer";
@@ -32,6 +35,7 @@ export function VoiceMessageCard({
 }) {
   const [variant, setVariant] = useState<"original" | "translated">("original");
   const [liked, setLiked] = useState(false);
+  const [flaggedLangs, setFlaggedLangs] = useState<string[]>([]);
 
   const source = languageName(message.sourceLanguage);
   const translation =
@@ -147,7 +151,20 @@ export function VoiceMessageCard({
         ) : null}
 
         {translation && translation.status === "ready" ? (
-          <TranslationPanel languageLabel={translation.languageLabel} text={translation.translatedText} />
+          <TranslationPanel
+            languageLabel={translation.languageLabel}
+            text={translation.translatedText}
+            flagged={flaggedLangs.includes(translation.languageCode)}
+            onFlag={() => {
+              service
+                .flagTranslation(message.id, translation.languageCode)
+                .then(() => {
+                  setFlaggedLangs((prev) => [...prev, translation.languageCode]);
+                  toast.success("Thanks — translation flagged for review");
+                })
+                .catch((error: unknown) => toast.error("Could not flag translation", { description: friendlyError(error) }));
+            }}
+          />
         ) : null}
 
         {message.processingStatus === "partial" && translation ? (

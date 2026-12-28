@@ -1,14 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Lightbulb, Loader2, Mic, Paperclip, Send, X } from "lucide-react";
+import { AudioLines, Lightbulb, Loader2, Mic, Paperclip, Send, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { VoiceRecorder } from "@/components/recorder/VoiceRecorder";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useSession } from "@/features/session/session";
 import { friendlyError } from "@/lib/api/client";
 import { service } from "@/services";
-import type { Conversation, ConversationMessage } from "@/types";
+import type { Conversation, ConversationMessage, DictateResult } from "@/types";
 import { ReplySuggestionPanel } from "./ReplySuggestionPanel";
 
 export function MessageComposer({
@@ -24,12 +25,57 @@ export function MessageComposer({
   suggestForMessageId: string | null;
 }) {
   const queryClient = useQueryClient();
+  const session = useSession();
   const [text, setText] = useState("");
   const [attachment, setAttachment] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [dictateOpen, setDictateOpen] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [dictateBusy, setDictateBusy] = useState(false);
+  const [dictateResult, setDictateResult] = useState<DictateResult | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<BlobPart[]>([]);
+
+  const startDictation = async () => {
+    setDictateResult(null);
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      toast.error("Dictation isn't supported in this browser");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size === 0) return;
+        setDictateBusy(true);
+        service
+          .dictateAudio(blob, session?.preferredSpokenLanguage ?? "en-IN")
+          .then((res) => setDictateResult(res))
+          .catch((error: unknown) => toast.error("Couldn't transcribe dictation", { description: friendlyError(error) }))
+          .finally(() => setDictateBusy(false));
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setDictating(true);
+    } catch {
+      toast.error("Microphone permission is needed for dictation");
+    }
+  };
+
+  const stopDictation = () => {
+    setDictating(false);
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== "inactive") rec.stop();
+  };
 
   // Grow with the text, up to a comfortable limit.
   useEffect(() => {
@@ -162,22 +208,37 @@ export function MessageComposer({
             placeholder="Write a message…"
             className="block max-h-40 min-h-12 w-full resize-none bg-transparent px-3.5 py-3 text-base text-ink outline-hidden placeholder:text-meta"
           />
-          <div className="flex items-center justify-between gap-1 px-1.5 pb-1.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-9 text-ink-soft"
-              disabled={!suggestForMessageId}
-              onClick={() => {
-                if (!suggestForMessageId) return;
-                setShowSuggestions(true);
-                suggest.mutate(suggestForMessageId);
-              }}
-            >
-              <Lightbulb aria-hidden="true" />
-              Suggest a reply
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-1 px-1.5 pb-1.5">
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 text-ink-soft"
+                disabled={!suggestForMessageId}
+                onClick={() => {
+                  if (!suggestForMessageId) return;
+                  setShowSuggestions(true);
+                  suggest.mutate(suggestForMessageId);
+                }}
+              >
+                <Lightbulb aria-hidden="true" />
+                Suggest a reply
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-9 text-ink-soft"
+                onClick={() => {
+                  setDictateResult(null);
+                  setDictateOpen(true);
+                }}
+              >
+                <AudioLines aria-hidden="true" />
+                Dictate
+              </Button>
+            </div>
             <Button
               type="button"
               variant="ghost"
@@ -225,6 +286,73 @@ export function MessageComposer({
                 textRef.current?.focus();
               }}
             />
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={dictateOpen}
+        onOpenChange={(open) => {
+          if (!open && dictating) stopDictation();
+          setDictateOpen(open);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Dictate a message</DialogTitle>
+            <DialogDescription>
+              Speak naturally — you'll see both the raw transcript and polished text before inserting it.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="flex justify-center">
+              {dictating ? (
+                <Button type="button" size="lg" variant="destructive" onClick={stopDictation}>
+                  <Square aria-hidden="true" />
+                  Stop dictating
+                </Button>
+              ) : (
+                <Button type="button" size="lg" disabled={dictateBusy} onClick={() => void startDictation()}>
+                  {dictateBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <AudioLines aria-hidden="true" />}
+                  {dictateBusy ? "Transcribing…" : "Start dictation"}
+                </Button>
+              )}
+            </div>
+            {dictateResult ? (
+              <div className="space-y-3">
+                <div className="rounded-xl border border-border bg-surface-warm p-3">
+                  <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">Raw transcript</p>
+                  <p className="mt-1 text-sm text-ink">{dictateResult.rawTranscript}</p>
+                </div>
+                <div className="rounded-xl border border-sage/40 bg-sage-soft p-3">
+                  <p className="text-xs font-semibold tracking-wide text-sage-deep uppercase">Polished text</p>
+                  <p className="mt-1 text-base text-ink">{dictateResult.polishedText}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setText(dictateResult.polishedText);
+                      setDictateOpen(false);
+                      textRef.current?.focus();
+                    }}
+                  >
+                    Use polished text
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setText(dictateResult.rawTranscript);
+                      setDictateOpen(false);
+                      textRef.current?.focus();
+                    }}
+                  >
+                    Use raw transcript
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </div>
         </DialogContent>
       </Dialog>

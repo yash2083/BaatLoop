@@ -19,7 +19,7 @@ import { friendlyError } from "@/lib/api/client";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { DEMO_MODE, service } from "@/services";
-import { modelsQuery } from "@/services/queries";
+import { modelsQuery, usageQuery } from "@/services/queries";
 import type { ModelRunResult, ModelType } from "@/types";
 
 export const Route = createFileRoute("/dev/model-lab")({
@@ -86,6 +86,7 @@ interface Run {
 function ModelLab() {
   const { canAdmin } = useActiveCircle();
   const models = useQuery(modelsQuery());
+  const usage = useQuery({ ...usageQuery(), enabled: canAdmin });
   const [type, setType] = useState<ModelType>("chat");
   const [testId, setTestId] = useState(TEST_CASES.chat[0]?.id ?? "");
   const [input, setInput] = useState(TEST_CASES.chat[0]?.input ?? "");
@@ -158,6 +159,46 @@ function ModelLab() {
 
         {models.isLoading ? <div className="mt-6"><PageSkeleton cards={2} /></div> : null}
         {models.isError ? <div className="mt-6"><ErrorState error={models.error} onRetry={() => void models.refetch()} /></div> : null}
+
+        {usage.data ? (
+          <section className="card-surface mt-6 p-4 sm:p-5" aria-labelledby="lab-usage">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="lab-usage" className="text-lg font-bold text-ink">
+                Usage & credits ledger
+              </h2>
+              <span className="tabular text-sm text-muted-foreground">
+                {usage.data.creditRemainingEstimate.toFixed(2)} / {usage.data.creditBudget} estimated credits remaining
+              </span>
+            </div>
+            <dl className="tabular mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl bg-surface-warm p-3">
+                <dt className="text-xs text-meta">Total AI runs</dt>
+                <dd className="mt-1 text-xl font-bold text-ink">{usage.data.totalRuns}</dd>
+              </div>
+              <div className="rounded-xl bg-surface-warm p-3">
+                <dt className="text-xs text-meta">Credits spent</dt>
+                <dd className="mt-1 text-xl font-bold text-ink">{usage.data.estimatedCreditsSpent.toFixed(2)}</dd>
+              </div>
+              <div className="rounded-xl bg-surface-warm p-3">
+                <dt className="text-xs text-meta">Warning threshold</dt>
+                <dd className="mt-1 text-xl font-bold text-ink">{usage.data.warningThreshold}</dd>
+              </div>
+              <div className="rounded-xl bg-surface-warm p-3">
+                <dt className="text-xs text-meta">Reserve floor</dt>
+                <dd className="mt-1 text-xl font-bold text-ink">{usage.data.reserveThreshold}</dd>
+              </div>
+            </dl>
+            {usage.data.byModel.length > 0 ? (
+              <ul className="mt-3 flex flex-wrap gap-2 text-xs text-ink-soft">
+                {usage.data.byModel.map((row) => (
+                  <li key={row.modelId} className="rounded-full bg-secondary px-3 py-1">
+                    <code>{row.modelId}</code>: {row.runs} runs · {row.estimatedCredits.toFixed(2)} cr
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
 
         {models.data ? (
           <div className="mt-6 grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
