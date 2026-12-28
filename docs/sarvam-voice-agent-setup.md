@@ -1,4 +1,6 @@
-# Sarvam Voice Agents (Samvaad) Setup Guide — BaatLoop AI Family Connect
+# Sarvam Voice Agents (Samvaad) Setup Guide — Legacy Optional PSTN Integration
+
+> **Note (BaatLoop v5.0):** This guide documents the **optional legacy v2.0 PSTN/telephony integration** (`backend/app/api/v1/voice_calls.py`, `/app/calls/:callId`, gated off by default with `ENABLE_LIVE_CALLS=false`). BaatLoop v5.0's primary calling experience on **`/app/connect`** uses **in-app WebRTC audio/video via LiveKit SFU** (`backend/app/api/v1/calls.py`) and does **not** require Sarvam Voice Agents, phone number rental, or telephony KYC.
 
 This guide walks through configuring the **BaatLoop AI Family Connect** outbound calling agent inside the Sarvam dashboard so **Connect Me** (live transfer) and **AI Family Check-in** work end-to-end with your FastAPI backend.
 

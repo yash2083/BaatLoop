@@ -1,18 +1,22 @@
 # BaatLoop — *Discover a reason to connect. Keep every story alive.*
 
-BaatLoop is an AI-powered multilingual family connection and memory platform built for the Sarvam Year-End Hackathon (*Call Family More* track). It integrates **WebRTC in-app calling** (LiveKit SFU — **no PSTN/telephony**), **AI Conversation Nudges**, **AI Call Companion**, **Voice Message Chains**, **Ask Grandma**, **Family Call Challenges**, and a transparent **Family Connection Score** right alongside the v4.0 **Family Memory Engine**, **Ask BaatLoop**, **Family Quests**, **Conversation Relay**, and **Three Generations**.
+BaatLoop is an AI-powered multilingual family connection and memory platform built for the Sarvam Year-End Hackathon (*Call Family More* track). It integrates **in-app audio/video calling** (LiveKit SFU — **no PSTN/telephony required**), **AI Conversation Nudges**, **AI Call Companion**, **Voice Chains**, **Ask Grandma**, **Family Call Challenges**, and a transparent **Family Connection Score** right alongside the **Family Memory Engine**, **Ask BaatLoop**, **Family Quests**, **Conversations**, and **Three Generations**.
+
+> Documentation: [prd.md](prd.md) · [buildplan.md](buildplan.md) · [design.md](design.md) · *(legacy optional PSTN guide: [docs/sarvam-voice-agent-setup.md](docs/sarvam-voice-agent-setup.md))*
 
 ## Core experiences (v5.0)
 
 1. **AI-Powered Conversation Nudges** (`/app/home`) — Memory-grounded, non-repeating, zero-guilt conversation starters with *Start a call*, *Send voice message*, *View memory*, *Remind later* (snooze), *Save*, and *Dismiss* actions.
 2. **In-App Family Voice & Video Calling** (`/app/connect`) — LiveKit SFU WebRTC rooms (1:1 audio, 1:1 video, group calls), scheduling, incoming/declined/missed/cancelled/ended lifecycle, and backend-minted HS256 JWT access tokens. Honestly disables live media streams when `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` are unset.
 3. **AI Call Companion** (`/app/connect`) — Optional *Before / During / After* grounded starters from approved memories & active quests. Never listens to or records call audio automatically; post-call notes propose **pending** memories only.
-4. **Voice Message Chains** (`/app/chains`) — Chronological connected voice/text timeline with **Forward with personal question** (shares only that single message — never leaks sibling private messages), AI summary, and optional *Start a group call* button.
+4. **Voice Chains** (`/app/chains`) — Chronological connected voice/text timeline with **Forward with question** (shares only that single message — never leaks sibling private messages), AI summary, and optional *Start a group call* button.
 5. **Ask Grandma** (`/app/home`) — Weekly memory-grounded learning question for elders/relatives with skip/regenerate, text or voice (`saaras:v4`) completion, and optional pending memory proposal.
 6. **Family Call Challenges** (`/app/quests`) — 6 preset challenges (`5-Minute Connect`, `Grandma's Stories`, `Sunday Family Hour`, `Recipe Exchange`, `Generations Connect`, `Just Checking In`) with transparent `Verified call` / `Verified voice` / `Self-reported` badges and shared milestones.
 7. **Family Connection Score** (`/app/home` & `/app/connect`) — Explainable weekly `0–100` score based on participating member breadth (25), completed call count — never duration (25), voice messages (20), activities (15), and approved memories (15), with privacy opt-out (`trackConnectionActivity`) in Settings.
 8. **Family Memory Engine & Ask BaatLoop** (`/app/memories`, `/app/ask`) — Hybrid `pgvector` (`embeddinggemma-2`, 768-dim) + Postgres FTS RAG, document page citations, user-approved memories, and native `sarvam-105b-conversations` tool calling.
-9. **Conversation Relay & Three Generations** (`/app/conversations`, `/app/three-generations`) — Multilingual voice messages (`saaras:v4` → `sarvam-translate:v1`/`mayura:v1` → chunked `bulbul:v4-flash`), AI follow-ups, *Family Perspective Map*, and AI-narrated *Family Roundtable*.
+9. **Conversations & Three Generations** (`/app/conversations`, `/app/three-generations`) — Multilingual voice messages (`saaras:v4` → `sarvam-translate:v1`/`mayura:v1` → chunked `bulbul:v4-flash`), AI follow-ups, *Family Perspective Map*, and AI-narrated *Family Roundtable*.
+
+All 10 signed-in sections are accessible from the scrollable desktop sidebar and the mobile/tablet slide-over navigation drawer, alongside a redesigned v5.0 landing page (`/`).
 
 ## Architecture
 
@@ -104,7 +108,16 @@ API docs are served at `http://localhost:8000/docs`, and health check at `http:/
 
 Apply migrations `0001` through `0007_connect_nudges_chains_score.sql` in `supabase/migrations/` to your Supabase project (via Supabase CLI or SQL Editor). Migration `0006` enables `vector` (`pgvector` 0.8.2) and `pg_trgm` in the `extensions` schema and creates RLS-protected memory, chunk, revision, permission, and chat tables. Migration `0007` adds `conversation_nudges`, `call_rooms`, `call_participants`, `call_events`, `weekly_learning_activities`, `connection_activity_events`, message chain linkage columns, quest verification metadata, and privacy toggles. Then set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_JWT_SECRET` (or JWKS), `SUPABASE_SERVICE_ROLE_KEY`, and `STORAGE_BACKEND=supabase` in `backend/.env`.
 
-To enable live WebRTC audio/video streams in `/app/connect` (between 2+ authenticated users), also set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` in `backend/.env` (from LiveKit Cloud or a self-hosted LiveKit SFU server). When unset, `/app/connect` honestly disables live streams while keeping scheduling, call history, AI Call Companion, and Family Connection Score active.
+To enable live WebRTC audio/video streams in `/app/connect` (between 2+ authenticated users), create a free **LiveKit Cloud Build** project (5,000 WebRTC min/month, 50 GB data transfer, automatic STUN/TURN, no credit card) or self-host LiveKit SFU, and set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` in `backend/.env` only. When unset, `/app/connect` honestly disables live streams while keeping scheduling, call history, AI Call Companion, and Family Connection Score active.
+
+### Free hosting overview
+
+| Piece | Recommended free option |
+|---|---|
+| WebRTC SFU media server | **LiveKit Cloud (`Build` plan)** — already provides TLS & STUN/TURN |
+| Database, Auth, Private Storage | **Supabase** free tier |
+| Frontend (`src/`) | **Cloudflare Workers/Pages** (matches Nitro output), **Vercel**, or **Netlify** |
+| FastAPI backend (`backend/`) | **Render** free web service, **Hugging Face Spaces** (Docker), or **Oracle Cloud Always Free** VM |
 
 ### 4. Sarvam AI integration
 
@@ -127,12 +140,14 @@ BaatLoop implements both **Twilio WhatsApp** (default: `WHATSAPP_PROVIDER=twilio
 ## Verification
 
 ```sh
-# Frontend
+# Frontend — 0 type errors, 15/15 Vitest passed, production build clean
 npx tsc --noEmit
 npm test
 npm run build
 
-# Backend
+# Backend — 35/35 pytest passed
 cd backend
 pytest
 ```
+
+All automated tests mock Sarvam AI and LiveKit to preserve Indus credits. Visual desktop (`1440×900`), compact laptop (`1024×768`), tablet (`768×1024`), and mobile (`390×844`) checks passed with 0 console errors. Live 2-user WebRTC call streaming requires testing between two separate authenticated accounts.
