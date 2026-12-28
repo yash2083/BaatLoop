@@ -211,6 +211,8 @@ export interface UserSettings {
   quietHoursEnabled: boolean;
   quietFrom: string;
   quietTo: string;
+  trackConnectionActivity?: boolean;
+  nudgeFrequency?: "daily" | "weekly" | "off";
 }
 
 export interface CircleAdminSettings {
@@ -457,6 +459,10 @@ export interface FamilyQuest {
   sourceConversationId?: string | null;
   sourceActivityId?: string | null;
   sourceMemoryIds?: string[];
+  challengeKind?: string;
+  verificationSource?: string;
+  objectiveType?: string | null;
+  linkedRoomId?: string | null;
   participants: QuestParticipant[];
   responses: QuestResponse[];
   myStatus: string;
@@ -660,4 +666,191 @@ export interface ChatActionConfirmResult {
   createdId: string;
   title: string;
   redirectTo: string;
+}
+
+// ---------------------------------------------------------------------------
+// BaatLoop v5.0: Nudges, LiveKit WebRTC Calling, Companion, Chains, Ask Grandma, Score
+// ---------------------------------------------------------------------------
+export type NudgeFrequency = "daily" | "weekly" | "off";
+export type NudgeStatus = "active" | "dismissed" | "completed" | "saved" | "snoozed";
+
+export interface ConversationNudge {
+  id: string;
+  circleId: string;
+  targetMemberId?: string | null;
+  targetMemberName?: string | null;
+  relatedMemoryId?: string | null;
+  relatedMemoryTitle?: string | null;
+  title: string;
+  reason: string;
+  suggestedQuestion: string;
+  nudgeType: string;
+  status: NudgeStatus;
+  snoozedUntil?: string | null;
+  aiGenerated: boolean;
+  createdAt: string;
+}
+
+export type CallRoomType = "audio" | "video" | "group";
+export type CallRoomStatus = "scheduled" | "ringing" | "active" | "ended" | "missed" | "declined" | "cancelled";
+export type CallAction = "accept" | "decline" | "join" | "leave" | "end" | "cancel" | "mark_missed";
+
+export interface LiveKitCapabilities {
+  provider: "livekit";
+  configured: boolean;
+  livekitUrl?: string | null;
+  missingEnvVars: string[];
+  message: string;
+}
+
+export interface CallRoomParticipant {
+  userId: string;
+  displayName: string;
+  inviteStatus: string;
+  joinedAt?: string | null;
+  leftAt?: string | null;
+}
+
+export interface CallRoom {
+  id: string;
+  circleId: string;
+  createdBy: string;
+  conversationId?: string | null;
+  title: string;
+  callType: CallRoomType;
+  livekitRoomName: string;
+  status: CallRoomStatus;
+  scheduledFor?: string | null;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  durationSeconds?: number | null;
+  recordingConsentAll: boolean;
+  aiCompanionNotes?: string | null;
+  participants: CallRoomParticipant[];
+  createdAt: string;
+}
+
+export interface LiveKitTokenResult {
+  token: string;
+  url: string;
+  roomName: string;
+  expiresAt: number;
+}
+
+export interface CallCompanionResult {
+  phase: "before" | "during" | "after";
+  starters: string[];
+  followUpIdeas: string[];
+  relatedMemories: { id: string; title: string; snippet: string; contributorName: string }[];
+  activeQuests: string[];
+  audioMonitored: boolean;
+}
+
+export interface PostCallNoteResult {
+  roomId: string;
+  noteSaved: boolean;
+  proposedMemoryId?: string | null;
+}
+
+export interface VoiceChainItem {
+  id: string;
+  senderId: string;
+  senderName: string;
+  type: "voice" | "text";
+  textBody?: string | null;
+  audioUrl?: string | null;
+  durationSec?: number | null;
+  sourceLanguage: string;
+  transcript?: string | null;
+  translatedText?: string | null;
+  replyToMessageId?: string | null;
+  forwardedFromMessageId?: string | null;
+  chainNote?: string | null;
+  addressedToUserId?: string | null;
+  addressedToName?: string | null;
+  createdAt: string;
+}
+
+export interface VoiceChain {
+  conversationId: string;
+  circleId: string;
+  title: string;
+  items: VoiceChainItem[];
+}
+
+export interface VoiceChainForwardResult {
+  conversationId: string;
+  messageId: string;
+  recipientsAdded: string[];
+  noteQuestion?: string | null;
+}
+
+export interface VoiceChainSummary {
+  summary: string;
+  followUpQuestion: string;
+  suggestGroupCall: boolean;
+  groupCallReason?: string | null;
+}
+
+export interface WeeklyLearningActivity {
+  id: string;
+  circleId: string;
+  weekKey: string;
+  targetMemberId?: string | null;
+  targetMemberName?: string | null;
+  relatedMemoryId?: string | null;
+  relatedMemoryTitle?: string | null;
+  category: string;
+  question: string;
+  reason: string;
+  status: "active" | "completed" | "skipped";
+  answerText?: string | null;
+  answerAudioUrl?: string | null;
+  answerTranscript?: string | null;
+  savedMemoryId?: string | null;
+  aiGenerated: boolean;
+  createdAt: string;
+  completedAt?: string | null;
+}
+
+export interface ChallengePreset {
+  key: string;
+  title: string;
+  description: string;
+  category: QuestCategory;
+  objectiveType: string;
+  questType: QuestType;
+  difficulty: QuestDifficulty;
+}
+
+export interface ConnectionMilestone {
+  key: string;
+  label: string;
+  achieved: boolean;
+}
+
+export interface ConnectionScore {
+  weekKey: string;
+  previousWeekKey: string;
+  score: number;
+  previousScore: number;
+  delta: number;
+  totalMembers: number;
+  metrics: {
+    completedCalls: number;
+    voiceMessagesExchanged: number;
+    membersParticipated: number;
+    activitiesCompleted: number;
+    memoriesContributed: number;
+    chainsForwarded: number;
+  };
+  breakdown: {
+    membersBreadth: number;
+    completedCalls: number;
+    voiceMessages: number;
+    activitiesCompleted: number;
+    memoriesContributed: number;
+  };
+  explanation: string;
+  milestones: ConnectionMilestone[];
 }

@@ -1,4 +1,5 @@
-import { BookHeart, Headphones, Mic, Reply, RotateCw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { BookHeart, Forward, Headphones, Mic, Reply, RotateCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
@@ -151,6 +152,12 @@ export function VoiceMessageCard({
           </div>
         ) : null}
 
+        <Button asChild variant="ghost" size="sm" className="h-11 text-ink-soft hover:text-ink">
+          <Link to="/app/chains" search={{ conversationId: message.conversationId }}>
+            <Forward aria-hidden="true" />
+            Forward
+          </Link>
+        </Button>
         {message.originalTranscript ? (
           <TranscriptDisclosure transcript={message.originalTranscript} languageName={source} />
         ) : null}
@@ -233,6 +240,12 @@ export function VoiceMessageCard({
           defaultTarget={viewerLanguage}
           onTranslated={(lang) => setSelectedLang(lang)}
         />
+        <Button asChild variant="ghost" size="sm" className="h-11 text-ink-soft hover:text-ink">
+          <Link to="/app/chains" search={{ conversationId: message.conversationId }}>
+            <Forward aria-hidden="true" />
+            Forward
+          </Link>
+        </Button>
         {message.originalTranscript ? (
           <Button
             variant="ghost"

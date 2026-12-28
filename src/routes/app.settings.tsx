@@ -285,6 +285,29 @@ function SettingsPage() {
           onChange={(v) => set({ notifyChallenge: v })}
         />
         <ToggleRow
+          id="set-track-score"
+          label="Include my activity in Family Connection Score"
+          hint="Counts voluntary calls, voice notes, activities, and saved memories — never raw call duration."
+          checked={settings.trackConnectionActivity ?? true}
+          onChange={(v) => set({ trackConnectionActivity: v })}
+        />
+        <div>
+          <Label htmlFor="set-nudge-freq">Conversation nudges</Label>
+          <Select
+            value={settings.nudgeFrequency ?? "weekly"}
+            onValueChange={(v) => set({ nudgeFrequency: v as NonNullable<UserSettings["nudgeFrequency"]> })}
+          >
+            <SelectTrigger id="set-nudge-freq" className="mt-1.5">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="daily">Daily — one gentle idea each day</SelectItem>
+              <SelectItem value="weekly">Weekly — a thoughtful suggestion each week</SelectItem>
+              <SelectItem value="off">Off — pause AI conversation nudges</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <ToggleRow
           id="set-quiet"
           label="Quiet hours"
           hint="No notifications during these hours."

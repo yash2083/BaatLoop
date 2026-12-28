@@ -1,7 +1,27 @@
-import { keepPreviousData, useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { BookHeart, BookOpenText, CalendarHeart, Compass, Loader2, Mic, RefreshCw, Send, Sparkles, UserPlus, Users } from "lucide-react";
+import {
+  BellOff,
+  BookHeart,
+  BookOpenText,
+  Bookmark,
+  CalendarHeart,
+  Clock,
+  Compass,
+  GitCommitHorizontal,
+  HeartHandshake,
+  Loader2,
+  Mic,
+  PhoneCall,
+  RefreshCw,
+  Send,
+  SkipForward,
+  Sparkles,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { ChallengeProgress } from "@/components/challenge/ChallengeProgress";
 import { ConversationListItem } from "@/components/conversation/ConversationListItem";
 import { FamilyAvatar, FamilyAvatarGroup } from "@/components/family/FamilyAvatar";
@@ -12,16 +32,21 @@ import { CircleSwitcher } from "@/components/layout/CircleSwitcher";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { getSession, useSession } from "@/features/session/session";
 import { useActiveCircle } from "@/hooks/use-circle";
+import { friendlyError } from "@/lib/api/client";
 import { formatWhen, greetingFor } from "@/lib/format";
 import { pageMeta } from "@/lib/seo";
 import { service } from "@/services";
 import {
   challengeQuery,
+  connectionScoreQuery,
   conversationsQuery,
+  learningActivitiesQuery,
   membersQuery,
   memoriesQuery,
+  nudgesQuery,
   profileQuery,
   promptQuery,
   questsDashboardQuery,
@@ -72,11 +97,60 @@ function HomePage() {
   const questsDash = useQuery({ ...questsDashboardQuery(circleId), enabled: Boolean(circleId) });
   const threeGenList = useQuery({ ...threeGenActivitiesQuery(circleId), enabled: Boolean(circleId) });
   const memList = useQuery({ ...memoriesQuery(circleId, { approvalStatus: "approved" }), enabled: Boolean(circleId) });
+  const nudgesQ = useQuery({ ...nudgesQuery(circleId), enabled: Boolean(circleId) });
+  const learningQ = useQuery({ ...learningActivitiesQuery(circleId), enabled: Boolean(circleId) });
+  const scoreQ = useQuery({ ...connectionScoreQuery(circleId), enabled: Boolean(circleId) });
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [askInput, setAskInput] = useState("");
+  const [learningOpen, setLearningOpen] = useState(false);
+  const [learningAnswer, setLearningAnswer] = useState("");
+  const [saveLearningMem, setSaveLearningMem] = useState(true);
   const [promptIndex, setPromptIndex] = useState(0);
   const prompt = useQuery({ ...promptQuery(circleId, promptIndex), placeholderData: keepPreviousData });
   const aiPrompt = useMutation({ mutationFn: () => service.generateDailyPrompt(circleId) });
+  const genNudge = useMutation({
+    mutationFn: () => service.generateNudge(circleId),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["nudges", circleId] }),
+    onError: (err) => toast.error("Could not generate nudge", { description: friendlyError(err) }),
+  });
+  const patchNudge = useMutation({
+    mutationFn: ({ id, status, snoozeHours }: { id: string; status: "dismissed" | "completed" | "saved" | "snoozed"; snoozeHours?: number }) =>
+      service.updateNudge(id, status, snoozeHours),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["nudges", circleId] }),
+    onError: (err) => toast.error("Could not update nudge", { description: friendlyError(err) }),
+  });
+  const genLearning = useMutation({
+    mutationFn: () => service.generateLearningActivity({ circleId }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["learning", circleId] }),
+    onError: (err) => toast.error("Could not generate question", { description: friendlyError(err) }),
+  });
+  const skipLearning = useMutation({
+    mutationFn: (id: string) => service.skipLearningActivity(id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["learning", circleId] }),
+  });
+  const completeLearning = useMutation({
+    mutationFn: (id: string) =>
+      service.completeLearningActivity(id, {
+        answerText: learningAnswer.trim(),
+        saveAsMemory: saveLearningMem,
+      }),
+    onSuccess: async (res) => {
+      setLearningAnswer("");
+      setLearningOpen(false);
+      await queryClient.invalidateQueries({ queryKey: ["learning", circleId] });
+      await queryClient.invalidateQueries({ queryKey: ["connection-score", circleId] });
+      if (res.savedMemoryId) await queryClient.invalidateQueries({ queryKey: ["memories", circleId] });
+      toast.success(
+        res.savedMemoryId
+          ? "Completed & sent to Family Memories for review"
+          : "Ask Grandma activity completed!",
+      );
+    },
+    onError: (err) => toast.error("Could not complete activity", { description: friendlyError(err) }),
+  });
+  const activeNudge = nudgesQ.data?.find((n) => n.status === "active" || n.status === "saved") ?? null;
+  const activeLearning = learningQ.data?.find((a) => a.status === "active") ?? null;
   const [useAiPrompt, setUseAiPrompt] = useState(false);
   const recap = useMutation({ mutationFn: () => service.getWeeklyRecap(circleId) });
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -125,6 +199,206 @@ function HomePage() {
               <FamilyAvatarGroup names={names} size="md" />
             </div>
             {circles.length > 1 ? <CircleSwitcher className="mt-4 md:hidden" /> : null}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button asChild size="sm">
+                <Link to="/app/connect">
+                  <PhoneCall aria-hidden="true" />
+                  Start a family call
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/app/chains">
+                  <GitCommitHorizontal aria-hidden="true" />
+                  Voice Chains
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link to="/app/ask">
+                  <Sparkles aria-hidden="true" />
+                  Ask BaatLoop
+                </Link>
+              </Button>
+            </div>
+          </section>
+
+          {/* Today's AI Conversation Nudge */}
+          <section className="card-surface p-4 sm:p-5" aria-labelledby="nudge-card-title">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="nudge-card-title" className="flex items-center gap-2 text-lg font-bold text-ink">
+                <Sparkles className="size-4 text-terracotta-dark" aria-hidden="true" />
+                Today's conversation nudge
+              </h2>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={genNudge.isPending}
+                onClick={() => genNudge.mutate()}
+              >
+                {genNudge.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
+                {activeNudge ? "Another idea" : "Suggest one"}
+              </Button>
+            </div>
+            {activeNudge ? (
+              <div className="mt-2 space-y-2.5">
+                <p className="font-bold text-ink">{activeNudge.title}</p>
+                <p className="text-sm leading-relaxed text-ink">“{activeNudge.suggestedQuestion}”</p>
+                <p className="text-xs text-muted-foreground">{activeNudge.reason}</p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button asChild size="sm">
+                    <Link
+                      to="/app/connect"
+                      search={{
+                        ...(activeNudge.targetMemberId ? { targetMemberId: activeNudge.targetMemberId } : {}),
+                        callType: "audio",
+                      }}
+                    >
+                      <PhoneCall aria-hidden="true" />
+                      Start a call
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline" size="sm">
+                    <Link to="/app/record">
+                      <Mic aria-hidden="true" />
+                      Send voice message
+                    </Link>
+                  </Button>
+                  {activeNudge.relatedMemoryId ? (
+                    <Button asChild variant="outline" size="sm">
+                      <Link to="/app/memories">
+                        <BookHeart aria-hidden="true" />
+                        View memory
+                      </Link>
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => patchNudge.mutate({ id: activeNudge.id, status: "snoozed", snoozeHours: 24 })}
+                  >
+                    <Clock aria-hidden="true" />
+                    Remind later
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => patchNudge.mutate({ id: activeNudge.id, status: "saved" })}
+                  >
+                    <Bookmark aria-hidden="true" />
+                    {activeNudge.status === "saved" ? "Saved" : "Save"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => patchNudge.mutate({ id: activeNudge.id, status: "dismissed" })}
+                  >
+                    <BellOff aria-hidden="true" />
+                    Dismiss
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                Get a gentle, memory-grounded idea for your next conversation — never guilt-based reminders.
+              </p>
+            )}
+          </section>
+
+          {/* Ask Grandma — Weekly Family Learning */}
+          <section className="rounded-2xl border border-sage-deep/25 bg-sage-soft p-4 sm:p-5" aria-labelledby="ask-grandma-title">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="ask-grandma-title" className="text-lg font-bold text-ink">
+                Ask Grandma · Learn something new
+              </h2>
+              <div className="flex gap-1.5">
+                {activeLearning ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={skipLearning.isPending}
+                    onClick={() => skipLearning.mutate(activeLearning.id)}
+                  >
+                    <SkipForward aria-hidden="true" />
+                    Skip
+                  </Button>
+                ) : null}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={genLearning.isPending}
+                  onClick={() => genLearning.mutate()}
+                >
+                  {genLearning.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+                  {activeLearning ? "New question" : "Get weekly question"}
+                </Button>
+              </div>
+            </div>
+            {activeLearning ? (
+              <div className="mt-2.5 space-y-2.5">
+                <p className="font-display text-xl leading-snug font-bold text-ink">“{activeLearning.question}”</p>
+                <p className="text-xs text-ink-soft">{activeLearning.reason}</p>
+                {learningOpen ? (
+                  <form
+                    className="space-y-2.5 rounded-xl bg-card p-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      completeLearning.mutate(activeLearning.id);
+                    }}
+                  >
+                    <Textarea
+                      rows={2}
+                      placeholder="Write what you learned…"
+                      value={learningAnswer}
+                      onChange={(e) => setLearningAnswer(e.target.value)}
+                    />
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-ink">
+                      <input
+                        type="checkbox"
+                        checked={saveLearningMem}
+                        onChange={(e) => setSaveLearningMem(e.target.checked)}
+                      />
+                      Propose as a pending Family Memory for review
+                    </label>
+                    <div className="flex gap-2">
+                      <Button type="submit" size="sm" disabled={completeLearning.isPending}>
+                        {completeLearning.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+                        Save & complete
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setLearningOpen(false)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <Button asChild size="sm">
+                      <Link
+                        to="/app/connect"
+                        search={{
+                          ...(activeLearning.targetMemberId ? { targetMemberId: activeLearning.targetMemberId } : {}),
+                          callType: "audio",
+                        }}
+                      >
+                        <PhoneCall aria-hidden="true" />
+                        Call to ask
+                      </Link>
+                    </Button>
+                    <Button asChild variant="outline" size="sm">
+                      <Link to="/app/record">
+                        <Mic aria-hidden="true" />
+                        Send voice note
+                      </Link>
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setLearningOpen(true)}>
+                      Mark completed
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="mt-1.5 text-sm text-ink-soft">
+                Generate a weekly learning question for a grandparent or elder based on your family's saved memories.
+              </p>
+            )}
           </section>
 
           <section className="card-surface p-4 sm:p-5" aria-label="Ask BaatLoop">
@@ -265,6 +539,29 @@ function HomePage() {
         </div>
 
         <div className="space-y-5 lg:col-span-4">
+          <section className="card-surface p-4 sm:p-5" aria-labelledby="home-score-title">
+            <div className="flex items-start justify-between gap-2">
+              <h2 id="home-score-title" className="flex items-center gap-2 text-lg font-bold text-ink">
+                <HeartHandshake className="size-4 text-terracotta-dark" aria-hidden="true" />
+                Connection Score
+              </h2>
+              <p className="tabular text-2xl font-extrabold text-ink">
+                {scoreQ.data?.score ?? 0}
+                <span className="text-xs font-semibold text-meta"> / 100</span>
+              </p>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {scoreQ.data
+                ? `${scoreQ.data.metrics.completedCalls} calls · ${scoreQ.data.metrics.voiceMessagesExchanged} voice notes · ${scoreQ.data.metrics.memoriesContributed} memories this week`
+                : "Tracks voluntary calls, voice notes, activities, and memories — never call duration."}
+            </p>
+            <Button asChild variant="soft" className="mt-3 w-full">
+              <Link to="/app/connect">
+                Open Connect & Score
+              </Link>
+            </Button>
+          </section>
+
           <section className="card-surface p-4 sm:p-5" aria-labelledby="family-title">
             <h2 id="family-title" className="text-lg font-bold text-ink">
               Family connection

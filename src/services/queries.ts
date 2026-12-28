@@ -129,3 +129,30 @@ export const chatSessionQuery = (sessionId: string) =>
     queryKey: ["chat-session", sessionId],
     queryFn: () => service.getChatSession(sessionId),
   });
+
+// BaatLoop v5.0 queries
+export const callCapabilitiesQuery = () =>
+  queryOptions({ queryKey: ["call-capabilities"], queryFn: () => service.getCallCapabilities() });
+
+export const callRoomsQuery = (circleId: string) =>
+  queryOptions({
+    queryKey: ["call-rooms", circleId],
+    queryFn: () => service.listCallRooms(circleId),
+    refetchInterval: (q) =>
+      q.state.data?.some((r) => r.status === "ringing" || r.status === "active") ? 4000 : false,
+  });
+
+export const nudgesQuery = (circleId: string) =>
+  queryOptions({ queryKey: ["nudges", circleId], queryFn: () => service.listNudges(circleId) });
+
+export const learningActivitiesQuery = (circleId: string) =>
+  queryOptions({ queryKey: ["learning", circleId], queryFn: () => service.listLearningActivities(circleId) });
+
+export const voiceChainQuery = (conversationId: string) =>
+  queryOptions({ queryKey: ["voice-chain", conversationId], queryFn: () => service.getVoiceChain(conversationId) });
+
+export const challengePresetsQuery = (circleId: string) =>
+  queryOptions({ queryKey: ["challenge-presets", circleId], queryFn: () => service.listChallengePresets(circleId) });
+
+export const connectionScoreQuery = (circleId: string) =>
+  queryOptions({ queryKey: ["connection-score", circleId], queryFn: () => service.getConnectionScore(circleId) });

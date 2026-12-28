@@ -12,12 +12,13 @@ function startOfDay(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 }
 
-/** "Today, 4:10 pm" / "Yesterday" / "24 Dec" — for lists and message headers. */
+/** "Today, 4:10 pm" / "Tomorrow, 6:00 am" / "Yesterday" / "24 Dec" — for lists and message headers. */
 export function formatWhen(iso: string, withTime = true): string {
   const date = new Date(iso);
   const diffDays = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
   const time = timeFmt.format(date);
-  if (diffDays <= 0) return withTime ? `Today, ${time}` : time;
+  if (diffDays === 0) return withTime ? `Today, ${time}` : time;
+  if (diffDays === -1) return withTime ? `Tomorrow, ${time}` : "Tomorrow";
   if (diffDays === 1) return withTime ? `Yesterday, ${time}` : "Yesterday";
   return withTime ? `${dayFmt.format(date)}, ${time}` : dayFmt.format(date);
 }

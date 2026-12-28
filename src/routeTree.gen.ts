@@ -16,7 +16,9 @@ import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAdminRouteImport } from './routes/app.admin'
 import { Route as AppAskRouteImport } from './routes/app.ask'
+import { Route as AppChainsRouteImport } from './routes/app.chains'
 import { Route as AppChallengeRouteImport } from './routes/app.challenge'
+import { Route as AppConnectRouteImport } from './routes/app.connect'
 import { Route as AppFamilyRouteImport } from './routes/app.family'
 import { Route as AppHomeRouteImport } from './routes/app.home'
 import { Route as AppLibraryRouteImport } from './routes/app.library'
@@ -66,9 +68,19 @@ const AppAskRoute = AppAskRouteImport.update({
   path: '/ask',
   getParentRoute: () => AppRoute,
 } as any)
+const AppChainsRoute = AppChainsRouteImport.update({
+  id: '/chains',
+  path: '/chains',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppChallengeRoute = AppChallengeRouteImport.update({
   id: '/challenge',
   path: '/challenge',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppConnectRoute = AppConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFamilyRoute = AppFamilyRouteImport.update({
@@ -144,7 +156,9 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRoute
   '/app/admin': typeof AppAdminRoute
   '/app/ask': typeof AppAskRoute
+  '/app/chains': typeof AppChainsRoute
   '/app/challenge': typeof AppChallengeRoute
+  '/app/connect': typeof AppConnectRoute
   '/app/family': typeof AppFamilyRoute
   '/app/home': typeof AppHomeRoute
   '/app/library': typeof AppLibraryRoute
@@ -166,7 +180,9 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRoute
   '/app/admin': typeof AppAdminRoute
   '/app/ask': typeof AppAskRoute
+  '/app/chains': typeof AppChainsRoute
   '/app/challenge': typeof AppChallengeRoute
+  '/app/connect': typeof AppConnectRoute
   '/app/family': typeof AppFamilyRoute
   '/app/home': typeof AppHomeRoute
   '/app/library': typeof AppLibraryRoute
@@ -190,7 +206,9 @@ export interface FileRoutesById {
   '/onboarding': typeof OnboardingRoute
   '/app/admin': typeof AppAdminRoute
   '/app/ask': typeof AppAskRoute
+  '/app/chains': typeof AppChainsRoute
   '/app/challenge': typeof AppChallengeRoute
+  '/app/connect': typeof AppConnectRoute
   '/app/family': typeof AppFamilyRoute
   '/app/home': typeof AppHomeRoute
   '/app/library': typeof AppLibraryRoute
@@ -215,7 +233,9 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/app/admin'
     | '/app/ask'
+    | '/app/chains'
     | '/app/challenge'
+    | '/app/connect'
     | '/app/family'
     | '/app/home'
     | '/app/library'
@@ -237,7 +257,9 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/app/admin'
     | '/app/ask'
+    | '/app/chains'
     | '/app/challenge'
+    | '/app/connect'
     | '/app/family'
     | '/app/home'
     | '/app/library'
@@ -260,7 +282,9 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/app/admin'
     | '/app/ask'
+    | '/app/chains'
     | '/app/challenge'
+    | '/app/connect'
     | '/app/family'
     | '/app/home'
     | '/app/library'
@@ -337,11 +361,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAskRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/chains': {
+      id: '/app/chains'
+      path: '/chains'
+      fullPath: '/app/chains'
+      preLoaderRoute: typeof AppChainsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/challenge': {
       id: '/app/challenge'
       path: '/challenge'
       fullPath: '/app/challenge'
       preLoaderRoute: typeof AppChallengeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/connect': {
+      id: '/app/connect'
+      path: '/connect'
+      fullPath: '/app/connect'
+      preLoaderRoute: typeof AppConnectRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/family': {
@@ -441,7 +479,9 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppAdminRoute: typeof AppAdminRoute
   AppAskRoute: typeof AppAskRoute
+  AppChainsRoute: typeof AppChainsRoute
   AppChallengeRoute: typeof AppChallengeRoute
+  AppConnectRoute: typeof AppConnectRoute
   AppFamilyRoute: typeof AppFamilyRoute
   AppHomeRoute: typeof AppHomeRoute
   AppLibraryRoute: typeof AppLibraryRoute
@@ -459,7 +499,9 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAdminRoute: AppAdminRoute,
   AppAskRoute: AppAskRoute,
+  AppChainsRoute: AppChainsRoute,
   AppChallengeRoute: AppChallengeRoute,
+  AppConnectRoute: AppConnectRoute,
   AppFamilyRoute: AppFamilyRoute,
   AppHomeRoute: AppHomeRoute,
   AppLibraryRoute: AppLibraryRoute,

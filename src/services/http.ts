@@ -11,6 +11,8 @@ import type {
   FamilyMemory,
   FamilyQuest,
   ThreeGenActivity,
+  VoiceChain,
+  WeeklyLearningActivity,
 } from "@/types";
 import type { BaatLoopService } from "./types";
 
@@ -60,6 +62,14 @@ function hydrateChatMessageUrls(msg: ChatMessage): ChatMessage {
 
 function hydrateChatSessionUrls(s: ChatSession): ChatSession {
   return { ...s, messages: (s.messages ?? []).map(hydrateChatMessageUrls) };
+}
+
+function hydrateVoiceChainUrls(chain: VoiceChain): VoiceChain {
+  return { ...chain, items: chain.items.map((item) => ({ ...item, audioUrl: resolveApiUrl(item.audioUrl) })) };
+}
+
+function hydrateLearningUrls(a: WeeklyLearningActivity): WeeklyLearningActivity {
+  return { ...a, answerAudioUrl: resolveApiUrl(a.answerAudioUrl) };
 }
 
 export const httpService: BaatLoopService = {
@@ -340,4 +350,56 @@ export const httpService: BaatLoopService = {
   dismissChatAction: async (input) => {
     await apiRequest(`${V1}/chat/actions/dismiss`, { method: "POST", body: input });
   },
+
+  getCallCapabilities: () => apiRequest(`${V1}/calls/capabilities`),
+  listCallRooms: (circleId) => apiRequest(`${V1}/calls/rooms?circleId=${encodeURIComponent(circleId)}`),
+  createCallRoom: (input) => apiRequest(`${V1}/calls/rooms`, { method: "POST", body: input }),
+  getCallRoom: (roomId) => apiRequest(`${V1}/calls/rooms/${roomId}`),
+  getCallRoomToken: (roomId) => apiRequest(`${V1}/calls/rooms/${roomId}/token`, { method: "POST" }),
+  respondToCallRoom: (roomId, action, recordingConsent) =>
+    apiRequest(`${V1}/calls/rooms/${roomId}/respond`, {
+      method: "POST",
+      body: { action, ...(recordingConsent !== undefined ? { recordingConsent } : {}) },
+    }),
+  getCallCompanion: (roomId, phase, topicHint) =>
+    apiRequest(`${V1}/calls/rooms/${roomId}/companion`, {
+      method: "POST",
+      body: { phase, ...(topicHint ? { topicHint } : {}) },
+    }),
+  savePostCallNote: (roomId, input) =>
+    apiRequest(`${V1}/calls/rooms/${roomId}/post-call-note`, { method: "POST", body: input }),
+
+  listNudges: (circleId) => apiRequest(`${V1}/nudges?circleId=${encodeURIComponent(circleId)}`),
+  generateNudge: (circleId) => apiRequest(`${V1}/nudges/generate`, { method: "POST", body: { circleId } }),
+  updateNudge: (nudgeId, status, snoozeHours) =>
+    apiRequest(`${V1}/nudges/${nudgeId}`, {
+      method: "PATCH",
+      body: { status, ...(snoozeHours !== undefined ? { snoozeHours } : {}) },
+    }),
+
+  listLearningActivities: async (circleId) => {
+    const rows = await apiRequest<WeeklyLearningActivity[]>(`${V1}/learning?circleId=${encodeURIComponent(circleId)}`);
+    return rows.map(hydrateLearningUrls);
+  },
+  generateLearningActivity: async (input) =>
+    hydrateLearningUrls(await apiRequest<WeeklyLearningActivity>(`${V1}/learning/generate`, { method: "POST", body: input })),
+  completeLearningActivity: async (activityId, input) => {
+    const form = new FormData();
+    if (input.answerText) form.append("answerText", input.answerText);
+    form.append("saveAsMemory", String(Boolean(input.saveAsMemory)));
+    if (input.audio) form.append("audio", input.audio, "learning-answer.webm");
+    return hydrateLearningUrls(await apiUpload<WeeklyLearningActivity>(`${V1}/learning/${activityId}/complete`, form));
+  },
+  skipLearningActivity: async (activityId) =>
+    hydrateLearningUrls(await apiRequest<WeeklyLearningActivity>(`${V1}/learning/${activityId}/skip`, { method: "POST" })),
+
+  getVoiceChain: async (conversationId) =>
+    hydrateVoiceChainUrls(await apiRequest<VoiceChain>(`${V1}/chains/${conversationId}`)),
+  forwardMessageInChain: (messageId, input) =>
+    apiRequest(`${V1}/chains/messages/${messageId}/forward`, { method: "POST", body: input }),
+  summarizeVoiceChain: (conversationId) =>
+    apiRequest(`${V1}/chains/${conversationId}/summary`, { method: "POST" }),
+
+  listChallengePresets: (circleId) => apiRequest(`${V1}/circles/${circleId}/challenge-presets`),
+  getConnectionScore: (circleId) => apiRequest(`${V1}/connection/score?circleId=${encodeURIComponent(circleId)}`),
 };

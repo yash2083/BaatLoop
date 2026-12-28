@@ -855,4 +855,118 @@ export const mockService: BaatLoopService = {
     throw new Error("Connect the backend to confirm actions.");
   },
   async dismissChatAction() {},
+
+  async getCallCapabilities() {
+    return {
+      provider: "livekit" as const,
+      configured: false,
+      livekitUrl: null,
+      missingEnvVars: ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"],
+      message: "Connect the backend and add LiveKit credentials for live WebRTC calling.",
+    };
+  },
+  async listCallRooms() {
+    return [];
+  },
+  async createCallRoom() {
+    throw new Error("Connect the backend to schedule or start family calls.");
+  },
+  async getCallRoom() {
+    throw new Error("Connect the backend to view call rooms.");
+  },
+  async getCallRoomToken() {
+    throw new Error("LiveKit calling is unavailable in demo mode.");
+  },
+  async respondToCallRoom() {
+    throw new Error("Connect the backend to respond to calls.");
+  },
+  async getCallCompanion(_roomId, phase) {
+    return {
+      phase,
+      starters: ["How has your week been?", "What is a favourite family meal from childhood?"],
+      followUpIdeas: ["Offer to save a story to Family Memories."],
+      relatedMemories: [],
+      activeQuests: [],
+      audioMonitored: false,
+    };
+  },
+  async savePostCallNote() {
+    throw new Error("Connect the backend to save post-call notes.");
+  },
+
+  async listNudges() {
+    return [];
+  },
+  async generateNudge() {
+    throw new Error("Connect the backend for AI conversation nudges.");
+  },
+  async updateNudge() {
+    throw new Error("Connect the backend to update nudges.");
+  },
+
+  async listLearningActivities() {
+    return [];
+  },
+  async generateLearningActivity() {
+    throw new Error("Connect the backend for Ask Grandma suggestions.");
+  },
+  async completeLearningActivity() {
+    throw new Error("Connect the backend to complete Ask Grandma activities.");
+  },
+  async skipLearningActivity() {
+    throw new Error("Connect the backend to skip Ask Grandma activities.");
+  },
+
+  async getVoiceChain(conversationId) {
+    return { conversationId, circleId: getDb().circles[0]?.id ?? "", title: "Demo chain", items: [] };
+  },
+  async forwardMessageInChain() {
+    throw new Error("Connect the backend to forward voice messages.");
+  },
+  async summarizeVoiceChain() {
+    return {
+      summary: "Connect the backend to summarize voice message chains.",
+      followUpQuestion: "What happened next?",
+      suggestGroupCall: false,
+      groupCallReason: null,
+    };
+  },
+
+  async listChallengePresets() {
+    return [
+      { key: "five_minute_connect", title: "5-Minute Connect", description: "Call one family member for a quick check-in.", category: "daily_connection", objectiveType: "call", questType: "daily", difficulty: "easy" },
+      { key: "grandmas_stories", title: "Grandma's Stories", description: "Learn one childhood story from an elder.", category: "childhood_stories", objectiveType: "ask_grandma", questType: "weekly", difficulty: "medium" },
+      { key: "sunday_family_hour", title: "Sunday Family Hour", description: "Organise a group family conversation.", category: "daily_connection", objectiveType: "group_call", questType: "group", difficulty: "medium" },
+      { key: "recipe_exchange", title: "Recipe Exchange", description: "Learn one traditional family recipe.", category: "family_traditions", objectiveType: "recipe", questType: "weekly", difficulty: "medium" },
+      { key: "generations_connect", title: "Generations Connect", description: "Ask three generations the same question.", category: "generational_learning", objectiveType: "voice_chain", questType: "group", difficulty: "deep" },
+      { key: "just_checking_in", title: "Just Checking In", description: "Reach out without needing a special reason.", category: "daily_connection", objectiveType: "call", questType: "daily", difficulty: "easy" },
+    ];
+  },
+  async getConnectionScore() {
+    return {
+      weekKey: "2026-W01",
+      previousWeekKey: "2025-W52",
+      score: 0,
+      previousScore: 0,
+      delta: 0,
+      totalMembers: 1,
+      metrics: {
+        completedCalls: 0,
+        voiceMessagesExchanged: 0,
+        membersParticipated: 0,
+        activitiesCompleted: 0,
+        memoriesContributed: 0,
+        chainsForwarded: 0,
+      },
+      breakdown: {
+        membersBreadth: 0,
+        completedCalls: 0,
+        voiceMessages: 0,
+        activitiesCompleted: 0,
+        memoriesContributed: 0,
+      },
+      explanation: "Connect the backend for live Family Connection Score calculations.",
+      milestones: [],
+    };
+  },
 };

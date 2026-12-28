@@ -1,15 +1,22 @@
 import type {
   AppNotification,
   AudioVariantResult,
+  CallAction,
+  CallCompanionResult,
+  CallRoom,
+  CallRoomType,
   CallerPhoneStatus,
   Challenge,
+  ChallengePreset,
   ChatActionConfirmResult,
   ChatMessage,
   ChatSession,
   CircleAdminSettings,
   CircleRole,
+  ConnectionScore,
   Conversation,
   ConversationMessage,
+  ConversationNudge,
   DailyPrompt,
   DictateResult,
   ExtractedFields,
@@ -25,6 +32,8 @@ import type {
   Invite,
   InvitePreview,
   LanguageCode,
+  LiveKitCapabilities,
+  LiveKitTokenResult,
   MemoryApprovalStatus,
   MemoryCategory,
   MemoryCitation,
@@ -35,7 +44,9 @@ import type {
   MessageTranslation,
   ModelInfo,
   ModelRunResult,
+  NudgeStatus,
   PassSuggestion,
+  PostCallNoteResult,
   Profile,
   QuestCategory,
   QuestDifficulty,
@@ -48,6 +59,10 @@ import type {
   VoiceCall,
   VoiceCallCapabilities,
   VoiceCallCreateInput,
+  VoiceChain,
+  VoiceChainForwardResult,
+  VoiceChainSummary,
+  WeeklyLearningActivity,
   WeeklyRecap,
   WhatsAppLinkInput,
   WhatsAppLinkStatus,
@@ -165,6 +180,8 @@ export interface BaatLoopService {
       difficulty: QuestDifficulty;
       questType: QuestType;
       pointsReward?: number;
+      challengeKind?: string;
+      objectiveType?: string;
     },
   ): Promise<FamilyQuest>;
   generateQuest(
@@ -276,4 +293,50 @@ export interface BaatLoopService {
     actionId?: string;
   }): Promise<ChatActionConfirmResult>;
   dismissChatAction(input: { messageId: string; actionId: string }): Promise<void>;
+
+  // BaatLoop v5.0: Nudges, WebRTC LiveKit Calling, Call Companion, Voice Chains, Ask Grandma, Score
+  getCallCapabilities(): Promise<LiveKitCapabilities>;
+  listCallRooms(circleId: string): Promise<CallRoom[]>;
+  createCallRoom(input: {
+    circleId: string;
+    title?: string;
+    callType: CallRoomType;
+    participantUserIds: string[];
+    conversationId?: string;
+    scheduledFor?: string;
+  }): Promise<CallRoom>;
+  getCallRoom(roomId: string): Promise<CallRoom>;
+  getCallRoomToken(roomId: string): Promise<LiveKitTokenResult>;
+  respondToCallRoom(roomId: string, action: CallAction, recordingConsent?: boolean): Promise<CallRoom>;
+  getCallCompanion(roomId: string, phase: "before" | "during" | "after", topicHint?: string): Promise<CallCompanionResult>;
+  savePostCallNote(
+    roomId: string,
+    input: { note: string; proposeMemory: boolean; memoryTitle?: string },
+  ): Promise<PostCallNoteResult>;
+
+  listNudges(circleId: string): Promise<ConversationNudge[]>;
+  generateNudge(circleId: string): Promise<ConversationNudge>;
+  updateNudge(nudgeId: string, status: NudgeStatus, snoozeHours?: number): Promise<ConversationNudge>;
+
+  listLearningActivities(circleId: string): Promise<WeeklyLearningActivity[]>;
+  generateLearningActivity(input: {
+    circleId: string;
+    targetMemberId?: string;
+    category?: string;
+  }): Promise<WeeklyLearningActivity>;
+  completeLearningActivity(
+    activityId: string,
+    input: { answerText?: string; saveAsMemory?: boolean; audio?: Blob },
+  ): Promise<WeeklyLearningActivity>;
+  skipLearningActivity(activityId: string): Promise<WeeklyLearningActivity>;
+
+  getVoiceChain(conversationId: string): Promise<VoiceChain>;
+  forwardMessageInChain(
+    messageId: string,
+    input: { targetUserIds: string[]; noteQuestion: string; targetConversationId?: string; title?: string },
+  ): Promise<VoiceChainForwardResult>;
+  summarizeVoiceChain(conversationId: string): Promise<VoiceChainSummary>;
+
+  listChallengePresets(circleId: string): Promise<ChallengePreset[]>;
+  getConnectionScore(circleId: string): Promise<ConnectionScore>;
 }

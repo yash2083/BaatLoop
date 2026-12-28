@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Award, CheckCircle2, Compass, Loader2, MessageCircle, Mic, Plus, Sparkles, Square } from "lucide-react";
+import { Award, CheckCircle2, Compass, Loader2, MessageCircle, Mic, PhoneCall, Plus, ShieldCheck, Sparkles, Square } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AudioPlayer } from "@/components/conversation/AudioPlayer";
@@ -19,8 +19,8 @@ import { friendlyError } from "@/lib/api/client";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { service } from "@/services";
-import { questsDashboardQuery } from "@/services/queries";
-import type { FamilyQuest, QuestCategory, QuestDifficulty, QuestType } from "@/types";
+import { challengePresetsQuery, connectionScoreQuery, questsDashboardQuery } from "@/services/queries";
+import type { ChallengePreset, FamilyQuest, QuestCategory, QuestDifficulty, QuestType } from "@/types";
 
 export const Route = createFileRoute("/app/quests")({
   head: () => ({ meta: pageMeta("Family Quests", "Shared daily and weekly activities that bring your family closer.") }),
@@ -80,6 +80,32 @@ function QuestsPage() {
       catFilter === "all" ? undefined : catFilter,
     ),
   );
+  const presetsQ = useQuery({ ...challengePresetsQuery(circleId), enabled: Boolean(circleId) });
+  const scoreQ = useQuery({ ...connectionScoreQuery(circleId), enabled: Boolean(circleId) });
+
+  const startPreset = useMutation({
+    mutationFn: (preset: ChallengePreset) =>
+      service.createQuest(circleId, {
+        title: preset.title,
+        description: preset.description,
+        category: preset.category,
+        questType: preset.questType,
+        difficulty: preset.difficulty,
+        pointsReward: DIFFICULTY_POINTS[preset.difficulty],
+        challengeKind: "call_challenge",
+        objectiveType: preset.objectiveType,
+        instructions: [
+          preset.description,
+          "Connect via an in-app call, Voice Chain, or voice reply to complete together.",
+        ],
+      }),
+    onSuccess: async (q) => {
+      await invalidate();
+      setSelected(q);
+      toast.success(`Added “${q.title}” challenge`);
+    },
+    onError: (err) => toast.error("Could not start challenge", { description: friendlyError(err) }),
+  });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["quests", circleId] });
 
@@ -237,6 +263,52 @@ function QuestsPage() {
         )}
       </section>
 
+      {/* Family Call Challenges presets */}
+      {presetsQ.data && presetsQ.data.length > 0 ? (
+        <section className="card-surface p-4 sm:p-5" aria-labelledby="call-challenges-title">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="call-challenges-title" className="flex items-center gap-2 text-lg font-bold text-ink">
+                <PhoneCall className="size-4 text-terracotta-dark" aria-hidden="true" />
+                Family Call Challenges
+              </h2>
+              <p className="text-xs text-muted-foreground">Short meaningful calls count — never call duration alone.</p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/app/connect">
+                Open Connect
+              </Link>
+            </Button>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {presetsQ.data.map((p) => (
+              <div key={p.key} className="flex flex-col rounded-xl bg-surface-warm p-3">
+                <p className="font-bold text-ink">{p.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{p.description}</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-2.5 h-8 self-start text-xs"
+                  disabled={startPreset.isPending}
+                  onClick={() => startPreset.mutate(p)}
+                >
+                  Start challenge
+                </Button>
+              </div>
+            ))}
+          </div>
+          {scoreQ.data && scoreQ.data.milestones.length > 0 ? (
+            <div className="mt-4 flex flex-wrap gap-1.5 border-t border-border pt-3">
+              {scoreQ.data.milestones.map((m) => (
+                <StatusBadge key={m.key} tone={m.achieved ? "positive" : "neutral"} icon={m.achieved ? Award : ShieldCheck}>
+                  {m.label}
+                </StatusBadge>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
         {(["all", "daily", "weekly", "group", "individual"] as const).map((t) => (
@@ -288,6 +360,17 @@ function QuestsPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge tone="brand">{CATEGORY_LABELS[q.category] ?? q.category}</StatusBadge>
                 <StatusBadge tone="neutral">{TYPE_LABELS[q.questType] ?? q.questType}</StatusBadge>
+                {q.verificationSource === "verified_call" ? (
+                  <StatusBadge tone="positive" icon={ShieldCheck}>
+                    Verified call
+                  </StatusBadge>
+                ) : q.verificationSource === "verified_voice" ? (
+                  <StatusBadge tone="positive" icon={ShieldCheck}>
+                    Verified voice
+                  </StatusBadge>
+                ) : (
+                  <StatusBadge tone="neutral">Self-reported</StatusBadge>
+                )}
                 {q.myStatus === "completed" ? (
                   <StatusBadge tone="positive" icon={CheckCircle2}>
                     Completed
