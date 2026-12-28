@@ -232,7 +232,7 @@ async def test_twilio_webhook_signature_and_voice_payload(client, monkeypatch):
         headers={"X-Twilio-Signature": sig},
     )
     assert ok.status_code == 200
-    assert ok.text == "<Response></Response>"
+    assert ok.text == '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
     assert seen == [
         {
             "id": "SM123456",

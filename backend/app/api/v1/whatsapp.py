@@ -1,5 +1,6 @@
 import hmac
 from datetime import timedelta
+from xml.sax.saxutils import escape as xml_escape
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, Field
@@ -159,16 +160,35 @@ async def receive_twilio_webhook(
             "type": "audio",
             "audio": {"id": media_url, "mime_type": media_type},
         }
-    else:
-        normalized = {
-            "id": wa_msg_id,
-            "from": raw_from,
-            "type": "text",
-            "text": {"body": params.get("Body", "")},
-        }
+        background_tasks.add_task(_process_webhook_messages, bot, [normalized])
+        return Response(content='<?xml version="1.0" encoding="UTF-8"?><Response></Response>', media_type="text/xml")
 
-    background_tasks.add_task(_process_webhook_messages, bot, [normalized])
-    return Response(content="<Response></Response>", media_type="application/xml")
+    normalized = {
+        "id": wa_msg_id,
+        "from": raw_from,
+        "type": "text",
+        "text": {"body": params.get("Body", "")},
+    }
+    # Reply inline via TwiML so Twilio Trial Sandbox delivers replies directly without
+    # triggering REST error 21654 ("ContentSid Required").
+    async with get_session_factory()() as db:
+        result = await bot.handle_inbound_message(db, normalized, defer_reply=True)
+
+    replies = [str(r) for r in (result.get("replies") or []) if r]
+    media_urls = [str(u) for u in (result.get("mediaUrls") or []) if u]
+    if not replies and not media_urls:
+        return Response(content='<?xml version="1.0" encoding="UTF-8"?><Response></Response>', media_type="text/xml")
+
+    parts = ['<?xml version="1.0" encoding="UTF-8"?><Response>']
+    if replies:
+        body_xml = xml_escape("\n\n".join(replies))
+        media_xml = "".join(f"<Media>{xml_escape(u)}</Media>" for u in media_urls)
+        parts.append(f"<Message><Body>{body_xml}</Body>{media_xml}</Message>")
+    else:
+        for u in media_urls:
+            parts.append(f"<Message><Media>{xml_escape(u)}</Media></Message>")
+    parts.append("</Response>")
+    return Response(content="".join(parts), media_type="text/xml")
 
 
 @router.get("/link")

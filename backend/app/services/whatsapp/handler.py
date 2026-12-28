@@ -125,18 +125,38 @@ class WhatsAppBotService:
         except ProviderError as exc:
             logger.warning(f"WhatsApp reply failed: {exc.code}", extra={"action": "wa_reply_failed", "provider": "whatsapp"})
 
-    async def handle_inbound_message(self, db: AsyncSession, wa_msg: dict) -> dict[str, str]:
+    async def _reply(
+        self,
+        phone: str,
+        text: str,
+        *,
+        collected_replies: list[str] | None = None,
+    ) -> None:
+        if collected_replies is not None:
+            collected_replies.append(text)
+            return
+        await self._safe_reply_text(phone, text)
+
+    async def handle_inbound_message(
+        self,
+        db: AsyncSession,
+        wa_msg: dict,
+        *,
+        defer_reply: bool = False,
+    ) -> dict[str, object]:
+        replies: list[str] | None = [] if defer_reply else None
+        media_urls: list[str] = []
         wa_msg_id = str(wa_msg.get("id") or new_id())
         raw_from = str(wa_msg.get("from") or "")
         msg_type = str(wa_msg.get("type") or "")
         try:
             phone = normalize_phone_e164(raw_from)
         except ValueError:
-            return {"status": "ignored_invalid_phone"}
+            return {"status": "ignored_invalid_phone", "replies": replies or [], "mediaUrls": media_urls}
 
         link = (await db.execute(select(WhatsAppLink).where(WhatsAppLink.phone_e164 == phone))).scalar_one_or_none()
         if not await self._record_event(db, wa_msg_id, "inbound", link.user_id if link else None, "received"):
-            return {"status": "duplicate"}
+            return {"status": "duplicate", "replies": replies or [], "mediaUrls": media_urls}
 
         text_body = ""
         if msg_type == "text":
@@ -149,16 +169,16 @@ class WhatsAppBotService:
                 link.notifications_enabled = False
                 link.opted_out_at = utcnow()
                 await db.commit()
-            await self._safe_reply_text(phone, "BaatLoop WhatsApp alerts are now paused. Reply START anytime to turn them back on.")
-            return {"status": "opted_out"}
+            await self._reply(phone, "BaatLoop WhatsApp alerts are now paused. Reply START anytime to turn them back on.", collected_replies=replies)
+            return {"status": "opted_out", "replies": replies or [], "mediaUrls": media_urls}
 
         if upper == "START":
             if link is not None:
                 link.notifications_enabled = True
                 link.opted_out_at = None
                 await db.commit()
-            await self._safe_reply_text(phone, "BaatLoop WhatsApp alerts are back on. Reply HELP for commands.")
-            return {"status": "opted_in"}
+            await self._reply(phone, "BaatLoop WhatsApp alerts are back on. Reply HELP for commands.", collected_replies=replies)
+            return {"status": "opted_in", "replies": replies or [], "mediaUrls": media_urls}
 
         if upper.startswith("VERIFY "):
             code = text_body.split(None, 1)[1].strip()
@@ -175,55 +195,70 @@ class WhatsAppBotService:
                 link.notifications_enabled = True
                 link.opted_out_at = None
                 await db.commit()
-                await self._safe_reply_text(
+                await self._reply(
                     phone,
                     "Your WhatsApp is connected to BaatLoop! Send a voice note or text anytime to share with your family circle, or reply HELP for commands.",
+                    collected_replies=replies,
                 )
-                return {"status": "verified"}
-            await self._safe_reply_text(phone, "That verification code is invalid or expired. Generate a new code in BaatLoop Settings.")
-            return {"status": "verify_failed"}
+                return {"status": "verified", "replies": replies or [], "mediaUrls": media_urls}
+            await self._reply(phone, "That verification code is invalid or expired. Generate a new code in BaatLoop Settings.", collected_replies=replies)
+            return {"status": "verify_failed", "replies": replies or [], "mediaUrls": media_urls}
 
         if link is None or not link.verified:
-            await self._safe_reply_text(
+            await self._reply(
                 phone,
                 "Please link and verify this number inside BaatLoop → Settings → WhatsApp before sending family messages.",
+                collected_replies=replies,
             )
-            return {"status": "unlinked"}
+            return {"status": "unlinked", "replies": replies or [], "mediaUrls": media_urls}
 
         if upper == "HELP":
-            await self._safe_reply_text(
+            await self._reply(
                 phone,
                 "BaatLoop on WhatsApp:\n"
                 "• Send a voice note or text to share with your family circle\n"
                 "• LAST — hear and read the latest family message in your language\n"
                 "• STOP — pause WhatsApp alerts\n"
                 "• START — resume WhatsApp alerts",
+                collected_replies=replies,
             )
-            return {"status": "help"}
+            return {"status": "help", "replies": replies or [], "mediaUrls": media_urls}
 
         conv = await self._resolve_default_conversation(db, link)
         if conv is None:
-            await self._safe_reply_text(phone, "No active family conversation is selected yet. Pick one in BaatLoop Settings.")
-            return {"status": "no_conversation"}
+            await self._reply(phone, "No active family conversation is selected yet. Pick one in BaatLoop Settings.", collected_replies=replies)
+            return {"status": "no_conversation", "replies": replies or [], "mediaUrls": media_urls}
 
         if upper == "LAST":
-            return await self._handle_last_command(db, link, conv, phone)
+            res = await self._handle_last_command(db, link, conv, phone, collected_replies=replies, collected_media=media_urls if defer_reply else None)
+            return {**res, "replies": replies or [], "mediaUrls": media_urls}
 
         if msg_type == "audio":
             audio_info = wa_msg.get("audio") or {}
             media_id = str(audio_info.get("id") or "")
             if not media_id:
-                await self._safe_reply_text(phone, "Couldn't read that voice note. Please try sending it again.")
-                return {"status": "audio_missing_id"}
-            return await self._handle_inbound_voice(db, link, conv, phone, media_id, wa_msg_id)
+                await self._reply(phone, "Couldn't read that voice note. Please try sending it again.", collected_replies=replies)
+                return {"status": "audio_missing_id", "replies": replies or [], "mediaUrls": media_urls}
+            res = await self._handle_inbound_voice(db, link, conv, phone, media_id, wa_msg_id)
+            return {**res, "replies": replies or [], "mediaUrls": media_urls}
 
         if msg_type == "text" and text_body:
-            return await self._handle_inbound_text(db, link, conv, phone, text_body, wa_msg_id)
+            res = await self._handle_inbound_text(db, link, conv, phone, text_body, wa_msg_id, collected_replies=replies)
+            return {**res, "replies": replies or [], "mediaUrls": media_urls}
 
-        await self._safe_reply_text(phone, "Send a voice note or text message, or reply HELP to see options.")
-        return {"status": "unsupported_type"}
+        await self._reply(phone, "Send a voice note or text message, or reply HELP to see options.", collected_replies=replies)
+        return {"status": "unsupported_type", "replies": replies or [], "mediaUrls": media_urls}
 
-    async def _handle_last_command(self, db: AsyncSession, link: WhatsAppLink, conv: Conversation, phone: str) -> dict[str, str]:
+    async def _handle_last_command(
+        self,
+        db: AsyncSession,
+        link: WhatsAppLink,
+        conv: Conversation,
+        phone: str,
+        *,
+        collected_replies: list[str] | None = None,
+        collected_media: list[str] | None = None,
+    ) -> dict[str, str]:
         last = (
             await db.execute(
                 select(Message, Profile.display_name)
@@ -234,17 +269,20 @@ class WhatsAppBotService:
             )
         ).first()
         if last is None:
-            await self._safe_reply_text(phone, f"No messages in “{conv.title}” yet.")
+            await self._reply(phone, f"No messages in “{conv.title}” yet.", collected_replies=collected_replies)
             return {"status": "empty"}
 
         msg, sender_name = last
         text, lang_label, audio_bytes = await self._prepare_message_for_recipient(db, msg, link.preferred_language, link.send_voice_replies)
-        await self._safe_reply_text(phone, f"Latest in {conv.title} — from {sender_name} ({lang_label}):\n{text}")
+        await self._reply(phone, f"Latest in {conv.title} — from {sender_name} ({lang_label}):\n{text}", collected_replies=collected_replies)
         if audio_bytes is not None:
             try:
                 mid = await self.wa.upload_media(audio_bytes, mime_type="audio/wav", filename="baatloop-latest.wav")
                 if mid:
-                    await self.wa.send_audio(phone, mid)
+                    if collected_media is not None and mid.startswith("https://"):
+                        collected_media.append(mid)
+                    else:
+                        await self.wa.send_audio(phone, mid)
             except ProviderError:
                 pass
         return {"status": "last_sent"}
@@ -257,6 +295,8 @@ class WhatsAppBotService:
         phone: str,
         text_body: str,
         wa_msg_id: str,
+        *,
+        collected_replies: list[str] | None = None,
     ) -> dict[str, str]:
         msg = Message(
             conversation_id=conv.id,
@@ -272,7 +312,7 @@ class WhatsAppBotService:
         await db.commit()
         await db.refresh(msg)
         await self.notify_circle_members(db, msg, conv)
-        await self._safe_reply_text(phone, f"Shared with “{conv.title}” on BaatLoop.")
+        await self._reply(phone, f"Shared with “{conv.title}” on BaatLoop.", collected_replies=collected_replies)
         return {"status": "text_relayed"}
 
     async def _handle_inbound_voice(
