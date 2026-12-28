@@ -619,7 +619,10 @@ function ConnectPage() {
                       ))}
                     </div>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {caps.data?.configured ? (
+                      {caps.data?.configured &&
+                      (room.callType === "group" ||
+                        room.createdBy === myId ||
+                        room.participants.some((p) => p.userId === myId)) ? (
                         <Button size="sm" onClick={() => setActiveMediaRoom(room)}>
                           Join live
                         </Button>

@@ -141,7 +141,15 @@ async def list_rooms(
             .limit(40)
         )
     ).scalars().all()
-    return [await _serialize_room(db, r) for r in rows]
+    out: list[dict[str, object]] = []
+    for r in rows:
+        data = await _serialize_room(db, r)
+        participants = data.get("participants", [])
+        is_invited = any(isinstance(p, dict) and p.get("userId") == user.id for p in participants)
+        # Keep 1:1 calls private to creator & invited participants; circle members may see group calls.
+        if r.call_type == "group" or r.created_by == user.id or is_invited:
+            out.append(data)
+    return out
 
 
 @router.post("/rooms", status_code=201)
@@ -246,7 +254,11 @@ async def get_room_token(
         )
     ).scalar_one_or_none()
     if part is None and room.created_by != user.id:
-        raise ForbiddenError("You are not invited to this family call.")
+        if room.call_type == "group":
+            db.add(CallParticipant(room_id=room.id, user_id=user.id, invite_status="joined"))
+            await db.commit()
+        else:
+            raise ForbiddenError("You are not invited to this family call.")
 
     caps = get_livekit_capabilities(settings)
     if not caps.configured:

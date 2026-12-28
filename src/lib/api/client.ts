@@ -15,7 +15,7 @@ export function resolveApiUrl(url: string | null | undefined): string | null {
   return `${BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
-export type ApiErrorKind = "network" | "unauthorized" | "not_found" | "provider" | "validation" | "unknown";
+export type ApiErrorKind = "network" | "unauthorized" | "forbidden" | "not_found" | "provider" | "validation" | "unknown";
 
 export class ApiError extends Error {
   kind: ApiErrorKind;
@@ -37,7 +37,8 @@ export function setAccessTokenProvider(provider: TokenProvider) {
 }
 
 function kindForStatus(status: number): ApiErrorKind {
-  if (status === 401 || status === 403) return "unauthorized";
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
   if (status === 404) return "not_found";
   if (status === 422 || status === 400) return "validation";
   if (status === 502 || status === 503 || status === 504) return "provider";
@@ -47,6 +48,7 @@ function kindForStatus(status: number): ApiErrorKind {
 const FRIENDLY: Record<ApiErrorKind, string> = {
   network: "We couldn't reach BaatLoop. Check your connection and try again.",
   unauthorized: "Please sign in again to continue.",
+  forbidden: "You don't have permission to access this item or join this call.",
   not_found: "We couldn't find that.",
   provider: "Our language service is taking a break. Your original message is safe — try again shortly.",
   validation: "Something in that request wasn't quite right.",
