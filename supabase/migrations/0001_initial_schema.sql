@@ -98,6 +98,7 @@ create table public.family_invites (
   id uuid primary key default gen_random_uuid(),
   circle_id uuid not null references public.family_circles (id) on delete cascade,
   token_hash text not null unique,
+  token_hint text not null default '',
   created_by uuid not null references public.profiles (id),
   created_at timestamptz not null default now(),
   expires_at timestamptz not null,

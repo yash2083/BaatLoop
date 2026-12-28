@@ -5,6 +5,7 @@ from sqlalchemy import (
     Boolean,
     Date,
     DateTime,
+    Enum as SAEnum,
     Float,
     ForeignKey,
     Index,
@@ -13,15 +14,28 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base, new_id, utcnow
+from app.db.base import Base, UUIDString, new_id, utcnow
+
+JSON_DOC = JSON().with_variant(JSONB(), "postgresql")
+CIRCLE_ROLE_ENUM = SAEnum("owner", "admin", "member", name="circle_role", create_type=False)
+MEMBER_STATUS_ENUM = SAEnum("invited", "active", "removed", name="member_status", create_type=False)
+MESSAGE_TYPE_ENUM = SAEnum("voice", "text", "system", name="message_type", create_type=False)
+PROCESSING_STATUS_ENUM = SAEnum(
+    "queued", "transcribing", "translating", "generating_audio", "ready", "partial", "failed",
+    name="processing_status", create_type=False,
+)
+TRANSCRIPT_KIND_ENUM = SAEnum("raw", "dictated", name="transcript_kind", create_type=False)
+VARIANT_STATUS_ENUM = SAEnum("queued", "ready", "failed", name="variant_status", create_type=False)
+CHALLENGE_STATUS_ENUM = SAEnum("active", "completed", "paused", name="challenge_status", create_type=False)
 
 
 class Profile(Base):
     __tablename__ = "profiles"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True)
     display_name: Mapped[str] = mapped_column(String(120), default="")
     avatar_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     interface_language: Mapped[str] = mapped_column(String(20), default="en-IN")
@@ -52,7 +66,7 @@ class UserSettings(Base):
 class FamilyCircle(Base):
     __tablename__ = "family_circles"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(120))
     created_by: Mapped[str] = mapped_column(ForeignKey("profiles.id"))
     avatar_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
@@ -76,11 +90,11 @@ class FamilyMember(Base):
     __tablename__ = "family_members"
     __table_args__ = (UniqueConstraint("circle_id", "user_id", name="uq_circle_user"),)
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
-    role: Mapped[str] = mapped_column(String(20), default="member")  # owner | admin | member
-    status: Mapped[str] = mapped_column(String(20), default="active")  # invited | active | removed
+    role: Mapped[str] = mapped_column(CIRCLE_ROLE_ENUM, default="member")  # owner | admin | member
+    status: Mapped[str] = mapped_column(MEMBER_STATUS_ENUM, default="active")  # invited | active | removed
     relationship: Mapped[str | None] = mapped_column(String(64), nullable=True)
     joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_active_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -89,7 +103,7 @@ class FamilyMember(Base):
 class FamilyInvite(Base):
     __tablename__ = "family_invites"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"), index=True)
     token_hash: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     # Never store the raw token; UI only sees it once at creation time (or a safe masked preview).
@@ -105,7 +119,7 @@ class FamilyInvite(Base):
 class Conversation(Base):
     __tablename__ = "conversations"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(160))
     created_by: Mapped[str] = mapped_column(ForeignKey("profiles.id"))
@@ -129,17 +143,17 @@ class Message(Base):
         Index("idx_messages_conv_created", "conversation_id", "created_at"),
     )
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"))
     sender_id: Mapped[str] = mapped_column(ForeignKey("profiles.id"), index=True)
-    message_type: Mapped[str] = mapped_column(String(20))  # voice | text | system
+    message_type: Mapped[str] = mapped_column(MESSAGE_TYPE_ENUM)  # voice | text | system
     text_body: Mapped[str | None] = mapped_column(Text, nullable=True)
     attachment_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     original_audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     duration_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source_language: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    processing_status: Mapped[str] = mapped_column(String(30), default="ready")
-    failed_steps: Mapped[list[str]] = mapped_column(JSON, default=list)
+    processing_status: Mapped[str] = mapped_column(PROCESSING_STATUS_ENUM, default="ready")
+    failed_steps: Mapped[list[str]] = mapped_column(JSON_DOC, default=list)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -149,11 +163,11 @@ class Message(Base):
 class MessageTranscript(Base):
     __tablename__ = "message_transcripts"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     message_id: Mapped[str] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
     transcript_text: Mapped[str] = mapped_column(Text)
     language_code: Mapped[str] = mapped_column(String(20))
-    transcript_kind: Mapped[str] = mapped_column(String(20), default="raw")  # raw | dictated
+    transcript_kind: Mapped[str] = mapped_column(TRANSCRIPT_KIND_ENUM, default="raw")  # raw | dictated
     provider_model: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -164,13 +178,13 @@ class MessageTranslation(Base):
         UniqueConstraint("message_id", "recipient_language", "style", name="uq_translation_lang_style"),
     )
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     message_id: Mapped[str] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
     recipient_language: Mapped[str] = mapped_column(String(20))
     translated_text: Mapped[str] = mapped_column(Text, default="")
     translation_model: Mapped[str] = mapped_column(String(80))
     style: Mapped[str] = mapped_column(String(20), default="natural")
-    status: Mapped[str] = mapped_column(String(20), default="queued")
+    status: Mapped[str] = mapped_column(VARIANT_STATUS_ENUM, default="queued")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -180,13 +194,13 @@ class MessageAudioVariant(Base):
         UniqueConstraint("message_id", "recipient_language", "tts_model", name="uq_audio_lang_model"),
     )
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     message_id: Mapped[str] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
     recipient_language: Mapped[str] = mapped_column(String(20))
     audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     audio_duration_sec: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tts_model: Mapped[str] = mapped_column(String(80))
-    status: Mapped[str] = mapped_column(String(20), default="queued")
+    status: Mapped[str] = mapped_column(VARIANT_STATUS_ENUM, default="queued")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -194,7 +208,7 @@ class MessageReaction(Base):
     __tablename__ = "message_reactions"
     __table_args__ = (UniqueConstraint("message_id", "user_id", "reaction", name="uq_reaction"),)
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     message_id: Mapped[str] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
     reaction: Mapped[str] = mapped_column(String(32))
@@ -204,7 +218,7 @@ class MessageReaction(Base):
 class DailyPrompt(Base):
     __tablename__ = "daily_prompts"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     circle_id: Mapped[str | None] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"), nullable=True)
     prompt_text: Mapped[str] = mapped_column(Text)
     language_code: Mapped[str] = mapped_column(String(20), default="en-IN")
@@ -217,11 +231,11 @@ class DailyPrompt(Base):
 class ChallengeEnrolment(Base):
     __tablename__ = "challenge_enrolments"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"), index=True)
     challenge_key: Mapped[str] = mapped_column(String(64), default="reconnect-7d")
     starts_on: Mapped[date] = mapped_column(Date, default=date.today)
-    status: Mapped[str] = mapped_column(String(20), default="active")
+    status: Mapped[str] = mapped_column(CHALLENGE_STATUS_ENUM, default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -229,7 +243,7 @@ class ChallengeCompletion(Base):
     __tablename__ = "challenge_completions"
     __table_args__ = (UniqueConstraint("enrolment_id", "user_id", "day_number", name="uq_challenge_day"),)
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     enrolment_id: Mapped[str] = mapped_column(ForeignKey("challenge_enrolments.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
     day_number: Mapped[int] = mapped_column(Integer)
@@ -246,7 +260,7 @@ class ChallengeCompletion(Base):
 class FamilyDocument(Base):
     __tablename__ = "family_documents"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"), index=True)
     uploaded_by: Mapped[str] = mapped_column(ForeignKey("profiles.id"))
     name: Mapped[str] = mapped_column(String(255))
@@ -256,7 +270,7 @@ class FamilyDocument(Base):
     document_type: Mapped[str] = mapped_column(String(40), default="general")
     parse_status: Mapped[str] = mapped_column(String(20), default="processing")
     parsed_text: Mapped[str | None] = mapped_column(Text, nullable=True)
-    extracted_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    extracted_json: Mapped[dict | None] = mapped_column(JSON_DOC, nullable=True)
     reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -264,7 +278,7 @@ class FamilyDocument(Base):
 class AiJobRun(Base):
     __tablename__ = "ai_job_runs"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     user_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
     circle_id: Mapped[str | None] = mapped_column(
         ForeignKey("family_circles.id", ondelete="SET NULL"), nullable=True, index=True
@@ -286,9 +300,9 @@ class AiJobRun(Base):
 class ConsentRecord(Base):
     __tablename__ = "consent_records"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
     consent_type: Mapped[str] = mapped_column(String(40))
-    scope: Mapped[dict] = mapped_column(JSON, default=dict)
+    scope: Mapped[dict] = mapped_column(JSON_DOC, default=dict)
     granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

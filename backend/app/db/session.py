@@ -13,7 +13,13 @@ def get_engine():
     global _engine
     if _engine is None:
         settings = get_settings()
-        connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
+        if settings.database_url.startswith("sqlite"):
+            connect_args: dict[str, object] = {"check_same_thread": False}
+        elif "asyncpg" in settings.database_url:
+            # Avoid prepared-statement collisions behind Supabase/Supavisor poolers.
+            connect_args = {"statement_cache_size": 0}
+        else:
+            connect_args = {}
         _engine = create_async_engine(settings.database_url, future=True, connect_args=connect_args)
     return _engine
 
@@ -28,8 +34,10 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 async def init_db() -> None:
     from app.models import entities  # noqa: F401
 
-    async with get_engine().begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    settings = get_settings()
+    if settings.database_url.startswith("sqlite"):
+        async with get_engine().begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
 
 async def reset_engine() -> None:
