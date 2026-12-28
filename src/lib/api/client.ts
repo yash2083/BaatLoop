@@ -2,10 +2,18 @@
  * Single typed API client for the future FastAPI backend.
  * The browser never talks to Sarvam directly — only to this REST API.
  */
-const BASE_URL: string = (import.meta.env["VITE_API_BASE_URL"] as string | undefined) ?? "";
+const RAW_BASE_URL: string = ((import.meta.env["VITE_API_BASE_URL"] as string | undefined) ?? "").trim();
+const BASE_URL: string = RAW_BASE_URL.replace(/\/+$/, "").replace(/\/api\/v1$/, "");
 
 /** True while no backend URL is configured: services fall back to local sample data. */
 export const DEMO_MODE = BASE_URL.length === 0;
+
+/** Resolve a backend-relative URL (such as a signed media path) against the API origin. */
+export function resolveApiUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (/^(https?:|blob:|data:|demo:)/i.test(url)) return url;
+  return `${BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}
 
 export type ApiErrorKind = "network" | "unauthorized" | "not_found" | "provider" | "validation" | "unknown";
 
@@ -53,12 +61,13 @@ export function friendlyError(error: unknown): string {
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
+  headers?: Record<string, string>;
   signal?: AbortSignal;
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const token = await tokenProvider();
-  const headers: Record<string, string> = { Accept: "application/json" };
+  const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
   if (token) headers["Authorization"] = `Bearer ${token}`;
   const init: RequestInit = { method: options.method ?? "GET", headers };
   if (options.body !== undefined) {
@@ -88,12 +97,16 @@ export async function apiUpload<T>(
   form: FormData,
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
+  extraHeaders?: Record<string, string>,
 ): Promise<T> {
   const token = await tokenProvider();
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${BASE_URL}${path}`);
     if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    if (extraHeaders) {
+      for (const [k, v] of Object.entries(extraHeaders)) xhr.setRequestHeader(k, v);
+    }
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress?.(e.loaded / e.total);
     };

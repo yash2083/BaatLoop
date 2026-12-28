@@ -1,14 +1,28 @@
 /**
- * FastAPI implementation of BaatLoopService (design.md §10). Used automatically
- * once VITE_API_BASE_URL is set. Endpoints not yet in the contract throw a clear error.
+ * FastAPI implementation of BaatLoopService (design.md §10 / prd.md §11).
+ * Used automatically once VITE_API_BASE_URL is set.
  */
-import { ApiError, apiRequest, apiUpload } from "@/lib/api/client";
+import { apiRequest, apiUpload, resolveApiUrl } from "@/lib/api/client";
+import type { ConversationMessage } from "@/types";
 import type { BaatLoopService } from "./types";
 
 const V1 = "/api/v1";
 
-function notInContract(name: string): never {
-  throw new ApiError("unknown", `${name} is not part of the backend contract yet.`);
+function newIdempotencyKey(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function hydrateMessageUrls(msg: ConversationMessage): ConversationMessage {
+  return {
+    ...msg,
+    originalAudioUrl: resolveApiUrl(msg.originalAudioUrl),
+    translations: msg.translations.map((t) => ({
+      ...t,
+      audioUrl: resolveApiUrl(t.audioUrl),
+    })),
+  };
 }
 
 export const httpService: BaatLoopService = {
@@ -38,20 +52,36 @@ export const httpService: BaatLoopService = {
   createConversation: (circleId, title) =>
     apiRequest(`${V1}/circles/${circleId}/conversations`, { method: "POST", body: { title } }),
   getConversation: (conversationId) => apiRequest(`${V1}/conversations/${conversationId}`),
-  listMessages: (conversationId) => apiRequest(`${V1}/conversations/${conversationId}/messages`),
-  sendTextMessage: (conversationId, text, attachmentName) =>
-    apiRequest(`${V1}/conversations/${conversationId}/messages/text`, {
+  listMessages: async (conversationId) => {
+    const rows = await apiRequest<ConversationMessage[]>(`${V1}/conversations/${conversationId}/messages`);
+    return rows.map(hydrateMessageUrls);
+  },
+  sendTextMessage: async (conversationId, text, attachmentName) => {
+    const msg = await apiRequest<ConversationMessage>(`${V1}/conversations/${conversationId}/messages/text`, {
       method: "POST",
+      headers: { "Idempotency-Key": newIdempotencyKey() },
       body: { text, attachmentName: attachmentName ?? null },
-    }),
-  sendVoiceMessage: (conversationId, upload, onProgress) => {
+    });
+    return hydrateMessageUrls(msg);
+  },
+  sendVoiceMessage: async (conversationId, upload, onProgress) => {
     const form = new FormData();
     form.append("audio", upload.blob, "voice-message.webm");
-    form.append("durationSec", String(upload.durationSec));
+    form.append("durationSec", String(Math.round(upload.durationSec)));
     if (upload.caption) form.append("caption", upload.caption);
-    return apiUpload(`${V1}/conversations/${conversationId}/messages/voice`, form, onProgress);
+    const msg = await apiUpload<ConversationMessage>(
+      `${V1}/conversations/${conversationId}/messages/voice`,
+      form,
+      onProgress,
+      undefined,
+      { "Idempotency-Key": newIdempotencyKey() },
+    );
+    return hydrateMessageUrls(msg);
   },
-  retryMessage: (messageId) => apiRequest(`${V1}/messages/${messageId}/retry`, { method: "POST" }),
+  retryMessage: async (messageId) => {
+    const msg = await apiRequest<ConversationMessage>(`${V1}/messages/${messageId}/retry`, { method: "POST" });
+    return hydrateMessageUrls(msg);
+  },
   suggestReplies: (messageId) => apiRequest(`${V1}/messages/${messageId}/suggestions`, { method: "POST" }),
 
   getDailyPrompt: (circleId, index) => apiRequest(`${V1}/circles/${circleId}/prompt?index=${index}`),
@@ -80,8 +110,12 @@ export const httpService: BaatLoopService = {
 
   getSettings: () => apiRequest(`${V1}/settings/privacy`),
   updateSettings: (patch) => apiRequest(`${V1}/settings/privacy`, { method: "PATCH", body: patch }),
-  listNotifications: async () => [],
+  listNotifications: () => apiRequest(`${V1}/notifications`),
 
-  listModels: async () => notInContract("Model Lab"),
-  runModelTest: async () => notInContract("Model Lab"),
+  listModels: () => apiRequest(`${V1}/dev/models`),
+  runModelTest: (modelId, testCaseId, input) =>
+    apiRequest(`${V1}/dev/model-evaluations`, {
+      method: "POST",
+      body: { modelId, testCaseId, input },
+    }),
 };

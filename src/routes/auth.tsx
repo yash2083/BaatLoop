@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { startSession } from "@/features/session/session";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
-import { DEMO_MODE } from "@/services";
+import { DEMO_MODE, service } from "@/services";
 
 interface AuthSearch {
   mode?: "login" | "signup";
@@ -43,10 +43,12 @@ function AuthPage() {
   const [confirm, setConfirm] = useState("");
   const [show, setShow] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
+  const [authError, setAuthError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setAuthError(null);
     const next: Errors = {};
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "Enter a valid email address.";
     if (password.length < 8) next.password = "Use at least 8 characters.";
@@ -54,13 +56,59 @@ function AuthPage() {
     setErrors(next);
     if (Object.keys(next).length > 0) return;
     setBusy(true);
-    // Demo sign-in: no account is created. Swap for Supabase Auth when the backend is connected.
-    window.setTimeout(() => {
-      startSession(email.trim(), !signup);
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (DEMO_MODE) {
+      window.setTimeout(() => {
+        startSession(cleanEmail, !signup);
+        if (invite) void navigate({ to: "/invite/$token", params: { token: invite } });
+        else if (signup) void navigate({ to: "/onboarding" });
+        else void navigate({ to: "/app/home" });
+      }, 300);
+      return;
+    }
+
+    try {
+      const supabaseUrl = ((import.meta.env["VITE_SUPABASE_URL"] as string | undefined) ?? "").trim().replace(/\/+$/, "");
+      const supabaseAnon = ((import.meta.env["VITE_SUPABASE_ANON_KEY"] as string | undefined) ?? "").trim();
+      let accessToken: string;
+
+      if (supabaseUrl && supabaseAnon) {
+        const endpoint = signup ? `${supabaseUrl}/auth/v1/signup` : `${supabaseUrl}/auth/v1/token?grant_type=password`;
+        const resp = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: supabaseAnon,
+          },
+          body: JSON.stringify({ email: cleanEmail, password }),
+        });
+        const data = (await resp.json()) as { access_token?: string; msg?: string; error_description?: string };
+        if (!resp.ok || !data.access_token) {
+          setAuthError(data.error_description ?? data.msg ?? "Could not sign in. Check your credentials.");
+          setBusy(false);
+          return;
+        }
+        accessToken = data.access_token;
+      } else {
+        // Local dev FastAPI auth mode (requires ALLOW_DEV_AUTH=true on the backend).
+        const slug = cleanEmail.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "user";
+        accessToken = `dev:${slug}:${cleanEmail}`;
+      }
+
+      startSession(cleanEmail, !signup, { accessToken, circleId: "" });
+      const circles = await service.listCircles();
+      const firstCircle = circles[0];
+      if (firstCircle) {
+        startSession(cleanEmail, true, { accessToken, circleId: firstCircle.id });
+      }
       if (invite) void navigate({ to: "/invite/$token", params: { token: invite } });
-      else if (signup) void navigate({ to: "/onboarding" });
+      else if (signup || !firstCircle) void navigate({ to: "/onboarding" });
       else void navigate({ to: "/app/home" });
-    }, 500);
+    } catch {
+      setAuthError("We couldn't sign you in right now. Check that the backend is running and try again.");
+      setBusy(false);
+    }
   };
 
   return (
@@ -102,7 +150,7 @@ function AuthPage() {
           ))}
         </div>
 
-        <form className="mt-5 space-y-4" onSubmit={submit} noValidate>
+        <form className="mt-5 space-y-4" onSubmit={(e) => void submit(e)} noValidate>
           <div>
             <Label htmlFor="email">Email</Label>
             <Input
@@ -170,6 +218,11 @@ function AuthPage() {
                 </p>
               ) : null}
             </div>
+          ) : null}
+          {authError ? (
+            <p className="rounded-xl bg-destructive/10 p-3 text-sm font-medium text-destructive" role="alert">
+              {authError}
+            </p>
           ) : null}
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}

@@ -13,7 +13,7 @@ import { getSession, updateSession } from "@/features/session/session";
 import { friendlyError } from "@/lib/api/client";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
-import { service } from "@/services";
+import { DEMO_MODE, service } from "@/services";
 
 export const Route = createFileRoute("/onboarding")({
   ssr: false,
@@ -75,6 +75,7 @@ function Onboarding() {
     setBusy(true);
     try {
       updateSession(profile);
+      if (!DEMO_MODE) await service.updateProfile(profile);
       const circle = await service.createCircle(circleName.trim());
       updateSession({ onboarded: true, circleId: circle.id });
       toast.success(`${circle.name} is ready`);

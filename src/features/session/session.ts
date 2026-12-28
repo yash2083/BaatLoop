@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from "react";
+import { setAccessTokenProvider } from "@/lib/api/client";
 import type { LanguageCode } from "@/types";
 
 /**
- * Demo sign-in state, kept in the browser only. Replace with the Supabase Auth
- * session when the backend is connected (see design.md §14).
+ * Browser session store supporting demo mode, local FastAPI dev auth, and
+ * Supabase Auth access tokens. Access control is always enforced server-side.
  */
 export interface DemoSession {
   email: string;
@@ -12,6 +13,7 @@ export interface DemoSession {
   preferredSpokenLanguage: LanguageCode;
   onboarded: boolean;
   circleId: string;
+  accessToken?: string;
 }
 
 const KEY = "baatloop.demo-session.v1";
@@ -41,20 +43,25 @@ function write(next: DemoSession | null) {
   listeners.forEach((l) => l());
 }
 
+// Keep the API client authenticated with the active session token when present.
+setAccessTokenProvider(async () => read()?.accessToken ?? null);
+
 export function getSession(): DemoSession | null {
   return read();
 }
 
-export function startSession(email: string, onboarded: boolean) {
+export function startSession(email: string, onboarded: boolean, options?: { accessToken?: string; circleId?: string }) {
   const name = email.split("@")[0]?.replace(/[._-]+/g, " ").trim() ?? "";
-  write({
+  const session: DemoSession = {
     email,
     displayName: onboarded && name ? name.charAt(0).toUpperCase() + name.slice(1) : "",
     interfaceLanguage: "en-IN",
     preferredSpokenLanguage: "en-IN",
     onboarded,
-    circleId: "circle-rao",
-  });
+    circleId: options?.circleId ?? "circle-rao",
+  };
+  if (options?.accessToken) session.accessToken = options.accessToken;
+  write(session);
 }
 
 export function updateSession(patch: Partial<DemoSession>) {

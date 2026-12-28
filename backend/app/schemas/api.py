@@ -1,0 +1,302 @@
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+
+
+class CamelModel(BaseModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        populate_by_name=True,
+        from_attributes=True,
+    )
+
+
+CircleRole = Literal["owner", "admin", "member"]
+MessageProcessingStatus = Literal[
+    "queued", "transcribing", "translating", "generating_audio", "ready", "partial", "failed"
+]
+FailedStep = Literal["transcript", "translation", "audio"]
+ModelType = Literal["chat", "decision", "embedding"]
+
+
+class ProfileOut(CamelModel):
+    id: str
+    display_name: str
+    avatar_url: str | None = None
+    interface_language: str
+    preferred_spoken_language: str
+
+
+class ProfilePatch(CamelModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    avatar_url: str | None = None
+    interface_language: str | None = Field(default=None, max_length=20)
+    preferred_spoken_language: str | None = Field(default=None, max_length=20)
+
+
+class FamilyCircleOut(CamelModel):
+    id: str
+    name: str
+    avatar_url: str | None = None
+    member_count: int
+    role: CircleRole
+
+
+class CircleCreateIn(CamelModel):
+    name: str = Field(min_length=2, max_length=120)
+
+
+class CircleRenameIn(CamelModel):
+    name: str = Field(min_length=2, max_length=120)
+
+
+class FamilyMemberOut(CamelModel):
+    id: str
+    display_name: str
+    avatar_url: str | None = None
+    relationship: str | None = None
+    preferred_language: str
+    role: CircleRole
+    last_active_at: str
+    is_you: bool
+
+
+class MemberRolePatch(CamelModel):
+    role: CircleRole
+
+
+class CircleAdminSettingsOut(CamelModel):
+    challenge_enabled: bool
+    challenge_reminders: bool
+    invite_expiry_days: int = Field(ge=1, le=90)
+
+
+class CircleAdminSettingsPatch(CamelModel):
+    challenge_enabled: bool | None = None
+    challenge_reminders: bool | None = None
+    invite_expiry_days: int | None = Field(default=None, ge=1, le=90)
+
+
+class InviteOut(CamelModel):
+    id: str
+    token: str
+    created_at: str
+    expires_at: str
+    max_uses: int
+    uses: int
+    status: Literal["active", "revoked", "expired"]
+
+
+class InvitePreviewOut(CamelModel):
+    circle_name: str
+    invited_by: str
+    member_names: list[str]
+    valid: bool
+
+
+class SenderOut(CamelModel):
+    id: str
+    display_name: str
+    avatar_url: str | None = None
+
+
+class MessageTranslationOut(CamelModel):
+    id: str
+    language_code: str
+    language_label: str
+    translated_text: str
+    status: Literal["queued", "ready", "failed"]
+    audio_url: str | None = None
+    audio_duration_sec: int | None = None
+
+
+class ConversationMessageOut(CamelModel):
+    id: str
+    conversation_id: str
+    sender: SenderOut
+    type: Literal["voice", "text", "system"]
+    text_body: str | None = None
+    attachment_name: str | None = None
+    original_audio_url: str | None = None
+    duration_sec: int | None = None
+    original_transcript: str | None = None
+    source_language: str | None = None
+    translations: list[MessageTranslationOut] = Field(default_factory=list)
+    processing_status: MessageProcessingStatus
+    failed_steps: list[FailedStep] = Field(default_factory=list)
+    created_at: str
+
+
+class LastMessageOut(CamelModel):
+    sender_name: str
+    snippet: str
+    type: Literal["voice", "text"]
+    created_at: str
+
+
+class ConversationOut(CamelModel):
+    id: str
+    circle_id: str
+    title: str
+    member_ids: list[str]
+    last_message: LastMessageOut | None = None
+    unread_count: int = 0
+
+
+class ConversationCreateIn(CamelModel):
+    title: str = Field(min_length=1, max_length=160)
+
+
+class TextMessageCreateIn(CamelModel):
+    text: str = Field(min_length=1, max_length=4000)
+    attachment_name: str | None = Field(default=None, max_length=255)
+
+
+class TranslateRequestIn(CamelModel):
+    target_language: str = Field(min_length=2, max_length=20)
+    style: Literal["natural", "literal"] = "natural"
+
+
+class AudioVariantRequestIn(CamelModel):
+    target_language: str = Field(min_length=2, max_length=20)
+
+
+class DailyPromptOut(CamelModel):
+    id: str
+    question: str
+
+
+class ChallengeDayOut(CamelModel):
+    day: int
+    title: str
+    example: str
+    status: Literal["completed", "skipped", "today", "upcoming"]
+    linked_conversation_id: str | None = None
+
+
+class ChallengeOut(CamelModel):
+    enrolment_id: str
+    circle_id: str
+    status: Literal["active", "paused", "completed"]
+    days: list[ChallengeDayOut]
+    circle_moments: int
+    participant_names: list[str]
+
+
+class ChallengeCompleteIn(CamelModel):
+    day: int = Field(ge=1, le=7)
+    conversation_id: str | None = None
+    evidence_message_id: str | None = None
+
+
+class ChallengeSkipIn(CamelModel):
+    day: int = Field(ge=1, le=7)
+
+
+class ChallengePatchIn(CamelModel):
+    paused: bool
+
+
+class ChallengeRestartIn(CamelModel):
+    circle_id: str | None = None
+    enrolment_id: str | None = None
+
+
+class ExtractedFieldsOut(CamelModel):
+    event_name: str = ""
+    date: str = ""
+    time: str = ""
+    location: str = ""
+
+
+class FamilyDocumentOut(CamelModel):
+    id: str
+    circle_id: str
+    name: str
+    category: Literal["document", "media", "moment"]
+    file_type: Literal["pdf", "image", "audio", "video", "text"]
+    uploaded_by: str
+    created_at: str
+    status: Literal["processing", "ready", "failed"]
+    parsed_text: str | None = None
+    extracted: ExtractedFieldsOut | None = None
+    reviewed: bool
+
+
+class UserSettingsOut(CamelModel):
+    default_outgoing_language: str
+    translation_style: Literal["natural", "literal"]
+    auto_translated_audio: bool
+    default_voice: str
+    playback_speed: float
+    profile_visibility: Literal["circle", "admins"]
+    notify_new_messages: bool
+    notify_challenge: bool
+    quiet_hours_enabled: bool
+    quiet_from: str
+    quiet_to: str
+
+
+class UserSettingsPatch(CamelModel):
+    default_outgoing_language: str | None = None
+    translation_style: Literal["natural", "literal"] | None = None
+    auto_translated_audio: bool | None = None
+    default_voice: str | None = None
+    playback_speed: float | None = Field(default=None, ge=0.5, le=2.0)
+    profile_visibility: Literal["circle", "admins"] | None = None
+    notify_new_messages: bool | None = None
+    notify_challenge: bool | None = None
+    quiet_hours_enabled: bool | None = None
+    quiet_from: str | None = None
+    quiet_to: str | None = None
+
+
+class NotificationOut(CamelModel):
+    id: str
+    title: str
+    body: str
+    created_at: str
+    conversation_id: str | None = None
+
+
+class ModelInfoOut(CamelModel):
+    id: str
+    name: str
+    family: str
+    type: ModelType
+    access: Literal["enabled", "not_enabled"]
+    provider_status: Literal["operational", "degraded"]
+
+
+class ModelEvalRequestIn(CamelModel):
+    model_id: str
+    test_case_id: str
+    input: str = Field(min_length=1, max_length=4000)
+
+
+class ModelRunResultOut(CamelModel):
+    model_id: str
+    latency_ms: int
+    input_tokens: int
+    output_tokens: int
+    output: str
+
+
+class ConsentIn(CamelModel):
+    consent_type: Literal["voice_agent_calls", "voice_clone", "content_processing"]
+    granted: bool
+    scope: dict[str, object] = Field(default_factory=dict)
+
+
+class VoiceAgentScheduleIn(CamelModel):
+    scheduled_for: str
+    language_code: str = "en-IN"
+    prompt_note: str = "How are you doing this week?"
+
+
+class DictateOut(CamelModel):
+    raw_transcript: str
+    polished_text: str
+    language_code: str
+    model_id: str

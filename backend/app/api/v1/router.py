@@ -1,0 +1,32 @@
+from fastapi import APIRouter
+
+from app.api.v1 import (
+    auth,
+    challenge,
+    circles,
+    conversations,
+    dev,
+    documents,
+    health,
+    invites,
+    media,
+    messages,
+    profile,
+    settings,
+    voice_agent,
+)
+
+api_router = APIRouter()
+api_router.include_router(health.router)
+api_router.include_router(auth.router)
+api_router.include_router(profile.router)
+api_router.include_router(circles.router)
+api_router.include_router(invites.router)
+api_router.include_router(conversations.router)
+api_router.include_router(messages.router)
+api_router.include_router(challenge.router)
+api_router.include_router(documents.router)
+api_router.include_router(media.router)
+api_router.include_router(settings.router)
+api_router.include_router(voice_agent.router)
+api_router.include_router(dev.router)

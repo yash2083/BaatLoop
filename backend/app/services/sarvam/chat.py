@@ -1,0 +1,111 @@
+import json
+from dataclasses import dataclass
+from typing import Any
+
+from app.core.config import Settings, get_settings
+from app.core.errors import ProviderError
+from app.services.sarvam.client import SarvamClient
+from app.services.sarvam.models import get_model_spec
+
+
+@dataclass(frozen=True)
+class ChatResult:
+    text: str
+    model_id: str
+    input_tokens: int
+    output_tokens: int
+    latency_ms: int
+
+
+class ChatModelProvider:
+    """OpenAI-compatible Token Factory /v2 chat adapter (Sarvam 105B and peer models)."""
+
+    def __init__(self, client: SarvamClient | None = None, settings: Settings | None = None):
+        self.settings = settings or get_settings()
+        self.client = client or SarvamClient(self.settings)
+
+    async def generate(
+        self,
+        *,
+        model_id: str | None = None,
+        messages: list[dict[str, str]],
+        response_schema: dict[str, Any] | None = None,
+        max_tokens: int = 350,
+    ) -> ChatResult:
+        chosen = model_id or self.settings.default_chat_model
+        spec = get_model_spec(chosen)
+        if spec is not None and spec.type != "chat":
+            raise ProviderError(
+                message=f"Model {chosen} is a {spec.type} model, not a chat model.",
+                status_code=400,
+                code="incompatible_model_type",
+                retryable=False,
+            )
+        if spec is not None and spec.tier == "provisioned" and not self.settings.enable_provisioned_models:
+            raise ProviderError(
+                message=f"Model {chosen} requires provisioned throughput access and is disabled.",
+                status_code=403,
+                code="model_unavailable",
+                retryable=False,
+            )
+
+        body: dict[str, Any] = {
+            "model": chosen,
+            "messages": messages,
+            "max_tokens": max_tokens,
+            "temperature": 0.4,
+        }
+        if response_schema is not None:
+            body["response_format"] = {"type": "json_schema", "json_schema": response_schema}
+
+        url = f"{self.settings.sarvam_v2_base_url.rstrip('/')}/chat/completions"
+        payload, latency_ms = await self.client.request_json(
+            "POST",
+            url,
+            json_body=body,
+            action="chat_generate",
+            model_id=chosen,
+        )
+        choices = payload.get("choices") or []
+        content = ""
+        if choices:
+            content = str(choices[0].get("message", {}).get("content") or "").strip()
+        usage = payload.get("usage") or {}
+        return ChatResult(
+            text=content,
+            model_id=chosen,
+            input_tokens=int(usage.get("prompt_tokens") or 0),
+            output_tokens=int(usage.get("completion_tokens") or 0),
+            latency_ms=latency_ms,
+        )
+
+    async def suggest_replies(self, message_context: str, recipient_language: str) -> list[str]:
+        result = await self.generate(
+            model_id=self.settings.default_chat_model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You help families write warm, brief reply drafts. "
+                        "Never infer emotions, mental health, or relationship quality. "
+                        "Return JSON: {\"suggestions\": [\"...\", \"...\", \"...\"]} with 3 short replies."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": f"Language: {recipient_language}\nMessage:\n{message_context[:800]}",
+                },
+            ],
+            max_tokens=220,
+        )
+        try:
+            parsed = json.loads(result.text)
+            items = parsed.get("suggestions")
+            if isinstance(items, list) and all(isinstance(x, str) for x in items):
+                return [s.strip() for s in items if s.strip()][:3]
+        except json.JSONDecodeError:
+            pass
+        lines = [line.strip("- •\t ") for line in result.text.splitlines() if line.strip()]
+        if lines:
+            return lines[:3]
+        raise ProviderError("Model returned an invalid suggestion payload.", retryable=False)

@@ -32,3 +32,13 @@ pnpm-debug.log*
 # Test / cache
 coverage/
 .oj-cache/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+
+# Backend local dev artifacts
+backend/.venv/
+backend/.storage/
+backend/*.db
+backend/*.sqlite*
+backend/*.egg-info/
