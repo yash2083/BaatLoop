@@ -61,6 +61,12 @@ Add `SARVAM_API_KEY` to `backend/.env` only. The backend includes adapters for:
 - **Sarvam Vision / Document AI** — async invitation/document parsing & review
 - **Dubbing**, **Voice Agents**, and **Managed Agents** — isolated behind explicit feature flags (disabled by default)
 
+### 5. WhatsApp chatbot (Sarvam official cookbook)
+
+Sarvam does not expose a public self-serve REST API for a built-in Indus WhatsApp bot number (*Samvaad* WhatsApp channels are enterprise/on-request). Instead, the official **docs.sarvam.ai** WhatsApp Bot cookbook pairs **Twilio WhatsApp** with Sarvam's speech & language APIs (`saaras:v4` for OGG/Opus voice notes, `mayura:v1` / `sarvam-translate:v1`, and `bulbul:v4-flash`).
+
+BaatLoop implements both **Twilio WhatsApp** (default: `WHATSAPP_PROVIDER=twilio`, webhook `POST /api/v1/whatsapp/webhook/twilio`) and **Meta WhatsApp Cloud API** (`WHATSAPP_PROVIDER=meta`, webhook `GET/POST /api/v1/whatsapp/webhook`). Set `ENABLE_WHATSAPP=true` and the provider credentials in `backend/.env` only.
+
 ## Verification
 
 ```sh

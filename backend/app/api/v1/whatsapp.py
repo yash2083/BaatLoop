@@ -13,12 +13,14 @@ from app.db.base import utcnow
 from app.db.session import get_db, get_session_factory
 from app.models.entities import Conversation, Profile, WhatsAppLink
 from app.services.access import require_circle_member
-from app.services.whatsapp.client import WhatsAppClient, mask_phone, normalize_phone_e164, verify_webhook_signature
+from app.services.whatsapp.client import mask_phone, normalize_phone_e164, verify_webhook_signature
+from app.services.whatsapp.factory import get_whatsapp_client
 from app.services.whatsapp.handler import (
     WhatsAppBotService,
     generate_verification_code,
     hash_verification_code,
 )
+from app.services.whatsapp.twilio_client import verify_twilio_signature
 
 router = APIRouter(prefix="/whatsapp", tags=["whatsapp"])
 
@@ -119,6 +121,54 @@ async def receive_webhook(
     if inbound:
         background_tasks.add_task(_process_webhook_messages, bot, inbound)
     return {"received": len(inbound)}
+
+
+@router.post("/webhook/twilio")
+async def receive_twilio_webhook(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    x_twilio_signature: str | None = Header(default=None, alias="X-Twilio-Signature"),
+    settings: Settings = Depends(get_settings),
+    bot: WhatsAppBotService = Depends(get_whatsapp_bot_service),
+) -> Response:
+    """Twilio WhatsApp webhook following the official docs.sarvam.ai WhatsApp Bot cookbook."""
+    form = await request.form()
+    params = {str(k): str(v) for k, v in form.items()}
+
+    if settings.twilio_auth_token:
+        callback_url = (
+            f"{settings.public_backend_url.rstrip('/')}{request.url.path}"
+            if settings.public_backend_url.strip()
+            else str(request.url)
+        )
+        if not verify_twilio_signature(callback_url, params, x_twilio_signature, settings.twilio_auth_token):
+            raise ForbiddenError("Invalid Twilio webhook signature.")
+    elif settings.is_production:
+        raise ProviderError("TWILIO_AUTH_TOKEN must be set in production.", status_code=503, code="whatsapp_unconfigured", retryable=False)
+
+    wa_msg_id = params.get("MessageSid") or params.get("SmsMessageSid") or ""
+    raw_from = params.get("From", "").removeprefix("whatsapp:")
+    num_media = int(params.get("NumMedia") or "0") if (params.get("NumMedia") or "0").isdigit() else 0
+    media_type = params.get("MediaContentType0", "")
+    media_url = params.get("MediaUrl0", "")
+
+    if num_media > 0 and media_url and media_type.startswith("audio/"):
+        normalized: dict = {
+            "id": wa_msg_id,
+            "from": raw_from,
+            "type": "audio",
+            "audio": {"id": media_url, "mime_type": media_type},
+        }
+    else:
+        normalized = {
+            "id": wa_msg_id,
+            "from": raw_from,
+            "type": "text",
+            "text": {"body": params.get("Body", "")},
+        }
+
+    background_tasks.add_task(_process_webhook_messages, bot, [normalized])
+    return Response(content="<Response></Response>", media_type="application/xml")
 
 
 @router.get("/link")
@@ -253,7 +303,7 @@ async def send_test_notification(
     link = (await db.execute(select(WhatsAppLink).where(WhatsAppLink.user_id == user.id))).scalar_one_or_none()
     if link is None or not link.verified:
         raise ValidationAppError("Link and verify your WhatsApp number first.")
-    wa = WhatsAppClient(settings)
+    wa = get_whatsapp_client(settings)
     msg_id = await wa.send_text(
         link.phone_e164,
         "Hello from BaatLoop! Your WhatsApp family notifications are working.",

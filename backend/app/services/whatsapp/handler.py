@@ -27,6 +27,8 @@ from app.services.sarvam.text_to_speech import TextToSpeechService
 from app.services.sarvam.translation import TranslationService
 from app.services.storage import StorageService, storage_service
 from app.services.whatsapp.client import WhatsAppClient, normalize_phone_e164
+from app.services.whatsapp.factory import get_whatsapp_client
+from app.services.whatsapp.twilio_client import TwilioWhatsAppClient
 
 
 def generate_verification_code() -> str:
@@ -57,7 +59,7 @@ class WhatsAppBotService:
     def __init__(
         self,
         *,
-        wa_client: WhatsAppClient | None = None,
+        wa_client: WhatsAppClient | TwilioWhatsAppClient | None = None,
         translator: TranslationService | None = None,
         tts: TextToSpeechService | None = None,
         pipeline: MessageProcessingService | None = None,
@@ -65,7 +67,7 @@ class WhatsAppBotService:
         settings: Settings | None = None,
     ):
         self.settings = settings or get_settings()
-        self.wa = wa_client or WhatsAppClient(self.settings)
+        self.wa = wa_client or get_whatsapp_client(self.settings)
         self.translator = translator or TranslationService(settings=self.settings)
         self.tts = tts or TextToSpeechService(settings=self.settings)
         self.storage = storage or storage_service
@@ -302,7 +304,7 @@ class WhatsAppBotService:
         await db.commit()
         await db.refresh(msg)
 
-        await self.pipeline.process_voice_message(msg.id, db=db)
+        await self.pipeline.process_voice_message(msg.id, db=db, notify_whatsapp=False)
         await db.refresh(msg)
         await self.notify_circle_members(db, msg, conv)
 

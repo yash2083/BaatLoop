@@ -42,14 +42,20 @@ class MessageProcessingService:
         self.tts = tts or TextToSpeechService(settings=self.settings)
         self.storage = storage or storage_service
 
-    async def process_voice_message(self, message_id: str, db: AsyncSession | None = None) -> None:
+    async def process_voice_message(
+        self,
+        message_id: str,
+        db: AsyncSession | None = None,
+        *,
+        notify_whatsapp: bool = True,
+    ) -> None:
         if db is not None:
-            await self._run_pipeline(db, message_id)
+            await self._run_pipeline(db, message_id, notify_whatsapp=notify_whatsapp)
             return
         async with get_session_factory()() as session:
-            await self._run_pipeline(session, message_id)
+            await self._run_pipeline(session, message_id, notify_whatsapp=notify_whatsapp)
 
-    async def _run_pipeline(self, db: AsyncSession, message_id: str) -> None:
+    async def _run_pipeline(self, db: AsyncSession, message_id: str, *, notify_whatsapp: bool = True) -> None:
         msg = await db.get(Message, message_id)
         if msg is None or msg.deleted_at is not None or msg.message_type != "voice":
             return
@@ -297,7 +303,7 @@ class MessageProcessingService:
         await db.commit()
 
         # Notify opted-in relatives on WhatsApp (never fails core message delivery).
-        if self.settings.whatsapp_configured and msg.processing_status in ("ready", "partial"):
+        if notify_whatsapp and self.settings.whatsapp_configured and msg.processing_status in ("ready", "partial"):
             from app.services.whatsapp.handler import WhatsAppBotService
 
             try:

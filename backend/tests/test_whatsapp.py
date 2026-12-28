@@ -133,6 +133,7 @@ async def test_whatsapp_link_verify_voice_relay_notifications_and_stop(client):
     tr, tts = FakeTranslator(), FakeTTS()
     settings = Settings(
         enable_whatsapp=True,
+        whatsapp_provider="meta",
         whatsapp_phone_number_id="12345",
         whatsapp_access_token="tok",
     )
@@ -188,3 +189,55 @@ async def test_whatsapp_link_verify_voice_relay_notifications_and_stop(client):
         )
         assert last_res["status"] == "last_sent"
         assert any("Hello, did you eat?" in body for to, body in wa.sent_texts if to == "919000000002")
+
+
+async def test_twilio_webhook_signature_and_voice_payload(client, monkeypatch):
+    import base64
+
+    from app.api.v1.whatsapp import get_whatsapp_bot_service
+    from app.core.config import get_settings
+
+    ac, app = client
+    token = "twilio-test-auth-token"
+    monkeypatch.setenv("WHATSAPP_PROVIDER", "twilio")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", token)
+    monkeypatch.setenv("PUBLIC_BACKEND_URL", "https://api.baatloop.test")
+    get_settings.cache_clear()
+
+    seen: list[dict] = []
+
+    class CaptureBot:
+        async def handle_inbound_message(self, _db, msg: dict):
+            seen.append(msg)
+            return {"status": "ok"}
+
+    app.dependency_overrides[get_whatsapp_bot_service] = lambda: CaptureBot()
+
+    form = {
+        "MessageSid": "SM123456",
+        "From": "whatsapp:+919000000001",
+        "NumMedia": "1",
+        "MediaUrl0": "https://api.twilio.com/media/voice.ogg",
+        "MediaContentType0": "audio/ogg",
+    }
+    bad = await ac.post("/api/v1/whatsapp/webhook/twilio", data=form)
+    assert bad.status_code == 403
+
+    cb_url = "https://api.baatloop.test/api/v1/whatsapp/webhook/twilio"
+    sig_payload = cb_url + "".join(f"{k}{form[k]}" for k in sorted(form))
+    sig = base64.b64encode(hmac.new(token.encode(), sig_payload.encode(), hashlib.sha1).digest()).decode()
+    ok = await ac.post(
+        "/api/v1/whatsapp/webhook/twilio",
+        data=form,
+        headers={"X-Twilio-Signature": sig},
+    )
+    assert ok.status_code == 200
+    assert ok.text == "<Response></Response>"
+    assert seen == [
+        {
+            "id": "SM123456",
+            "from": "+919000000001",
+            "type": "audio",
+            "audio": {"id": "https://api.twilio.com/media/voice.ogg", "mime_type": "audio/ogg"},
+        }
+    ]

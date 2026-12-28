@@ -101,9 +101,10 @@ export function WhatsAppLinkCard({
 
       {data && !data.configured ? (
         <p className="mt-4 rounded-xl bg-ochre-soft p-3 text-sm text-ink" role="note">
-          WhatsApp Cloud API credentials aren't enabled on the server yet. Once <code>ENABLE_WHATSAPP=true</code> and
-          Meta credentials are set in <code>backend/.env</code>, live notifications and voice notes activate
-          automatically.
+          WhatsApp credentials aren't enabled on the server yet. Following Sarvam's official WhatsApp Bot cookbook, set{" "}
+          <code>ENABLE_WHATSAPP=true</code> with your Twilio WhatsApp Sandbox credentials (or{" "}
+          <code>WHATSAPP_PROVIDER=meta</code> for Meta Cloud API) in <code>backend/.env</code> to activate live alerts
+          and voice notes.
         </p>
       ) : null}
 
