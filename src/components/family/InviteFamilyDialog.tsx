@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Check, Copy, Link2, Loader2 } from "lucide-react";
+import { Ban, Check, Copy, Link2, Loader2, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
@@ -11,6 +11,11 @@ import { friendlyError } from "@/lib/api/client";
 import { formatDate } from "@/lib/format";
 import { DEMO_MODE, service } from "@/services";
 import { invitesQuery } from "@/services/queries";
+import type { Invite } from "@/types";
+
+function isMaskedToken(token: string): boolean {
+  return token.startsWith("…") || token.startsWith("...");
+}
 
 export function InviteFamilyDialog({
   circleId,
@@ -28,13 +33,30 @@ export function InviteFamilyDialog({
   const [copied, setCopied] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [justRevoked, setJustRevoked] = useState(false);
-  const active = invites.data?.find((i) => i.status === "active") ?? null;
-  const link = active && typeof window !== "undefined" ? `${window.location.origin}/invite/${active.token}` : "";
+  // Raw invite token is returned ONLY by createInvite() (DB stores SHA-256 hash only).
+  const [createdInvite, setCreatedInvite] = useState<Invite | null>(null);
+
+  const active =
+    (createdInvite ? invites.data?.find((i) => i.id === createdInvite.id && i.status === "active") : null) ??
+    invites.data?.find((i) => i.status === "active") ??
+    createdInvite ??
+    null;
+
+  const rawToken =
+    createdInvite && (!active || createdInvite.id === active.id) && !isMaskedToken(createdInvite.token)
+      ? createdInvite.token
+      : active && !isMaskedToken(active.token)
+        ? active.token
+        : null;
+
+  const link = rawToken && typeof window !== "undefined" ? `${window.location.origin}/invite/${rawToken}` : "";
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["invites", circleId] });
   const create = useMutation({
     mutationFn: () => service.createInvite(circleId),
-    onSuccess: async () => {
+    onSuccess: async (invite) => {
+      setCreatedInvite(invite);
+      setCopied(false);
       setJustRevoked(false);
       await refresh();
     },
@@ -42,12 +64,27 @@ export function InviteFamilyDialog({
   });
   const revoke = useMutation({
     mutationFn: (inviteId: string) => service.revokeInvite(circleId, inviteId),
-    onSuccess: async () => {
+    onSuccess: async (_r, inviteId) => {
+      if (createdInvite?.id === inviteId) setCreatedInvite(null);
       setJustRevoked(true);
       await refresh();
       toast.success("Invite link switched off");
     },
     onError: (error) => toast.error("Couldn't switch off the link", { description: friendlyError(error) }),
+  });
+  const rotate = useMutation({
+    mutationFn: async (oldInviteId: string) => {
+      await service.revokeInvite(circleId, oldInviteId);
+      return service.createInvite(circleId);
+    },
+    onSuccess: async (invite) => {
+      setCreatedInvite(invite);
+      setCopied(false);
+      setJustRevoked(false);
+      await refresh();
+      toast.success("Fresh invite link ready to copy");
+    },
+    onError: (error) => toast.error("Couldn't replace the link", { description: friendlyError(error) }),
   });
 
   const copy = async () => {
@@ -76,7 +113,7 @@ export function InviteFamilyDialog({
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
             Checking for an invite link…
           </p>
-        ) : active ? (
+        ) : active && rawToken ? (
           <div className="space-y-4">
             <div>
               <Label htmlFor="invite-link">Invite link</Label>
@@ -89,12 +126,29 @@ export function InviteFamilyDialog({
               </div>
             </div>
             <p className="rounded-xl bg-surface-warm p-3.5 text-sm text-ink">
-              This link works until <strong>{formatDate(active.expiresAt)}</strong> and can be used{" "}
-              <strong className="tabular">{active.maxUses - active.uses}</strong> more times. Anyone who has it can ask
-              to join, so share it only with family.
+              Copy this link now — for security, the full link is shown only when created. It works until{" "}
+              <strong>{formatDate(active.expiresAt)}</strong> and can be used{" "}
+              <strong className="tabular">{Math.max(0, active.maxUses - active.uses)}</strong> more times.
               {DEMO_MODE ? " (Demo link — it opens a sample invitation.)" : ""}
             </p>
             <Button variant="outline" className="w-full" disabled={revoke.isPending} onClick={() => setConfirmRevoke(true)}>
+              <Ban aria-hidden="true" />
+              Switch off this link
+            </Button>
+          </div>
+        ) : active ? (
+          <div className="space-y-4">
+            <p className="rounded-xl bg-surface-warm p-3.5 text-sm text-ink">
+              An invite link (ending in <strong className="font-mono">{active.token}</strong>) is active until{" "}
+              <strong>{formatDate(active.expiresAt)}</strong> with{" "}
+              <strong className="tabular">{Math.max(0, active.maxUses - active.uses)}</strong> uses left. For security,
+              full links are shown only once when created — replace it below to get a fresh copyable link.
+            </p>
+            <Button className="w-full" size="lg" disabled={rotate.isPending} onClick={() => rotate.mutate(active.id)}>
+              {rotate.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
+              {rotate.isPending ? "Creating fresh link…" : "Replace with a new invite link"}
+            </Button>
+            <Button variant="outline" className="w-full" disabled={revoke.isPending || rotate.isPending} onClick={() => setConfirmRevoke(true)}>
               <Ban aria-hidden="true" />
               Switch off this link
             </Button>
