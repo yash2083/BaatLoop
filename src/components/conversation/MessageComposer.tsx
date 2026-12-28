@@ -161,6 +161,8 @@ export function MessageComposer({
         }}
       >
         <input
+          id="composer-attachment"
+          name="attachment"
           ref={fileRef}
           type="file"
           accept=".pdf,.doc,.docx,.txt,image/*"

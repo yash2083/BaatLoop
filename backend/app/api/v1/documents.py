@@ -37,7 +37,12 @@ def _serialize_doc(doc: FamilyDocument, uploader_name: str) -> FamilyDocumentOut
     )
 
 
-async def _parse_document_job(doc_id: str, doc_ai: DocumentAIService, settings: Settings) -> None:
+async def _parse_document_job(
+    doc_id: str,
+    doc_ai: DocumentAIService,
+    settings: Settings,
+    content_type: str = "application/pdf",
+) -> None:
     async with get_session_factory()() as db:
         doc = await db.get(FamilyDocument, doc_id)
         if doc is None:
@@ -47,8 +52,12 @@ async def _parse_document_job(doc_id: str, doc_ai: DocumentAIService, settings: 
             if data is None:
                 raise ProviderError("Uploaded document file missing.", retryable=False)
             await check_credit_reserve(db, settings)
-            content_type = "application/pdf" if doc.file_type == "pdf" else "image/png"
-            parsed = await doc_ai.parse_document(data, filename=doc.name, content_type=content_type)
+            resolved_type = content_type
+            if doc.file_type == "pdf":
+                resolved_type = "application/pdf"
+            elif doc.file_type == "text" and not resolved_type.startswith("text/"):
+                resolved_type = "text/plain"
+            parsed = await doc_ai.parse_document(data, filename=doc.name, content_type=resolved_type)
             doc.parsed_text = parsed.parsed_text
             doc.extracted_json = parsed.extracted
             doc.parse_status = "ready"
@@ -131,7 +140,7 @@ async def upload_document(
     await db.commit()
     await db.refresh(doc)
 
-    background_tasks.add_task(_parse_document_job, doc.id, doc_ai, settings)
+    background_tasks.add_task(_parse_document_job, doc.id, doc_ai, settings, content_type)
     return _serialize_doc(doc, user.display_name)
 
 

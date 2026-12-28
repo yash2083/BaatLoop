@@ -349,7 +349,7 @@ class MessageProcessingService:
                 continue
             style = prefs.translation_style if prefs else "natural"
             wants_audio = bool(prefs.auto_translated_audio) if prefs else True
-            speaker = prefs.default_voice if prefs else "anushka"
+            speaker = prefs.default_voice if prefs else ""
             key = (target, style)
             prev_audio, prev_speaker = merged.get(key, (False, speaker))
             merged[key] = (prev_audio or wants_audio, prev_speaker or speaker)

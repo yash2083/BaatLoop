@@ -33,7 +33,7 @@ from app.schemas.api import (
 )
 from app.services.access import require_circle_admin, require_circle_member
 from app.services.challenge_data import DAILY_PROMPTS
-from app.services.sarvam.chat import ChatModelProvider
+from app.services.sarvam.chat import ChatModelProvider, strip_json_fence
 from app.services.sarvam.client import check_credit_reserve, record_job_run
 from app.services.sarvam.decisions import DecisionService
 from app.services.sarvam.managed_agents import ManagedAgentsService
@@ -339,7 +339,7 @@ async def generate_daily_prompt(
     )
     candidates: list[str] = []
     try:
-        parsed = json.loads(draft.text)
+        parsed = json.loads(strip_json_fence(draft.text))
         raw_list = parsed.get("prompts")
         if isinstance(raw_list, list):
             candidates = [str(p).strip() for p in raw_list if str(p).strip()][:3]

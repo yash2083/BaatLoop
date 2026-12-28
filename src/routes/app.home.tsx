@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { BookOpenText, CalendarHeart, Loader2, Mic, RefreshCw, UserPlus, Users } from "lucide-react";
+import { BookOpenText, CalendarHeart, Loader2, Mic, RefreshCw, Sparkles, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { ChallengeProgress } from "@/components/challenge/ChallengeProgress";
 import { ConversationListItem } from "@/components/conversation/ConversationListItem";
@@ -16,12 +16,31 @@ import { useActiveCircle } from "@/hooks/use-circle";
 import { formatWhen, greetingFor } from "@/lib/format";
 import { pageMeta } from "@/lib/seo";
 import { service } from "@/services";
-import { challengeQuery, conversationsQuery, membersQuery, promptQuery } from "@/services/queries";
+import { challengeQuery, conversationsQuery, membersQuery, profileQuery, promptQuery } from "@/services/queries";
+
+function RecapBody({ text }: { text: string }) {
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const bullets = lines.filter((line) => /^[-*•]\s+/.test(line));
+  if (bullets.length > 0 && bullets.length === lines.length) {
+    return (
+      <ul className="list-disc space-y-1.5 pl-4">
+        {bullets.map((line, i) => (
+          <li key={i}>{line.replace(/^[-*•]\s+/, "")}</li>
+        ))}
+      </ul>
+    );
+  }
+  return <p className="whitespace-pre-line">{text}</p>;
+}
 
 export const Route = createFileRoute("/app/home")({
   loader: async ({ context }) => {
     const circleId = getSession()?.circleId ?? "";
     await Promise.all([
+      context.queryClient.ensureQueryData(profileQuery()),
       context.queryClient.ensureQueryData(membersQuery(circleId)),
       context.queryClient.ensureQueryData(conversationsQuery(circleId)),
       context.queryClient.ensureQueryData(challengeQuery(circleId)),
@@ -35,16 +54,22 @@ export const Route = createFileRoute("/app/home")({
 
 function HomePage() {
   const session = useSession();
-  const { circleId, circle } = useActiveCircle();
+  const { circleId, circle, circles } = useActiveCircle();
+  const { data: profile } = useSuspenseQuery(profileQuery());
   const { data: members } = useSuspenseQuery(membersQuery(circleId));
   const { data: conversations } = useSuspenseQuery(conversationsQuery(circleId));
   const { data: challenge } = useSuspenseQuery(challengeQuery(circleId));
   const [promptIndex, setPromptIndex] = useState(0);
   const prompt = useQuery({ ...promptQuery(circleId, promptIndex), placeholderData: keepPreviousData });
+  const aiPrompt = useMutation({ mutationFn: () => service.generateDailyPrompt(circleId) });
+  const [useAiPrompt, setUseAiPrompt] = useState(false);
   const recap = useMutation({ mutationFn: () => service.getWeeklyRecap(circleId) });
   const [inviteOpen, setInviteOpen] = useState(false);
+  const activePrompt = useAiPrompt && aiPrompt.data ? aiPrompt.data : prompt.data;
 
   const names = members.map((m) => m.displayName);
+  const others = members.filter((m) => !m.isYou);
+  const displayName = profile.displayName || session?.displayName || "";
   const nameOf = (id: string) => members.find((m) => m.id === id)?.displayName ?? "Family";
   const done = challenge.days.filter((d) => d.status === "completed").length;
   const today = challenge.days.find((d) => d.status === "today");
@@ -69,7 +94,7 @@ function HomePage() {
       <div className="mb-6">
         <h1 className="text-2xl font-extrabold text-ink sm:text-[28px]">
           {greetingFor(new Date())}
-          {session?.displayName ? `, ${session.displayName}` : ""}
+          {displayName ? `, ${displayName}` : ""}
         </h1>
         <p className="mt-1 text-muted-foreground">A little hello goes a long way.</p>
       </div>
@@ -84,7 +109,7 @@ function HomePage() {
               </div>
               <FamilyAvatarGroup names={names} size="md" />
             </div>
-            <CircleSwitcher className="mt-4 md:hidden" />
+            {circles.length > 1 ? <CircleSwitcher className="mt-4 md:hidden" /> : null}
           </section>
 
           <section className="rounded-2xl border border-ochre/60 bg-ochre-soft p-5 sm:p-7" aria-labelledby="prompt-title">
@@ -92,10 +117,18 @@ function HomePage() {
               <CalendarHeart className="size-4" aria-hidden="true" />
               Today's conversation
             </p>
-            {prompt.data ? (
-              <p className="mt-3 font-display text-2xl leading-snug font-bold text-balance text-ink sm:text-[28px]" aria-live="polite">
-                {prompt.data.question}
-              </p>
+            {activePrompt ? (
+              <>
+                <p className="mt-3 font-display text-2xl leading-snug font-bold text-balance text-ink sm:text-[28px]" aria-live="polite">
+                  {activePrompt.question}
+                </p>
+                {activePrompt.aiGenerated ? (
+                  <p className="mt-2 text-xs font-medium text-ink-soft">
+                    AI-generated prompt
+                    {activePrompt.selectedBy ? ` · picked with ${activePrompt.selectedBy}` : ""}
+                  </p>
+                ) : null}
+              </>
             ) : prompt.isError ? (
               <p className="mt-3 text-ink" role="alert">
                 We couldn't load today's question. You can still record anything you like.
@@ -103,7 +136,12 @@ function HomePage() {
             ) : (
               <Skeleton className="mt-3 h-16 w-full bg-ochre/30" />
             )}
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+            {useAiPrompt && aiPrompt.isError ? (
+              <p className="mt-2 text-sm text-destructive" role="alert">
+                Couldn't generate an AI prompt right now — showing a curated prompt instead.
+              </p>
+            ) : null}
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Button asChild size="lg">
                 <Link to="/app/record">
                   <Mic aria-hidden="true" />
@@ -113,8 +151,23 @@ function HomePage() {
               <Button
                 variant="outline"
                 size="lg"
+                disabled={aiPrompt.isPending}
+                onClick={() => {
+                  setUseAiPrompt(true);
+                  aiPrompt.mutate();
+                }}
+              >
+                {aiPrompt.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+                {aiPrompt.isPending ? "Generating…" : "Generate AI prompt"}
+              </Button>
+              <Button
+                variant="outline"
+                size="lg"
                 disabled={prompt.isFetching}
-                onClick={() => setPromptIndex((i) => i + 1)}
+                onClick={() => {
+                  setUseAiPrompt(false);
+                  setPromptIndex((i) => i + 1);
+                }}
               >
                 <RefreshCw className={prompt.isFetching ? "animate-spin" : ""} aria-hidden="true" />
                 Try another prompt
@@ -171,10 +224,13 @@ function HomePage() {
             <h2 id="family-title" className="text-lg font-bold text-ink">
               Family connection
             </h2>
-            <ul className="mt-3 space-y-3">
-              {members
-                .filter((m) => !m.isYou)
-                .map((m) => (
+            {others.length === 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">
+                Just you in this circle so far. Invite family whenever you're ready to share voice notes across languages.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {others.map((m) => (
                   <li key={m.id} className="flex items-center gap-3">
                     <FamilyAvatar name={m.displayName} />
                     <span className="min-w-0">
@@ -185,7 +241,8 @@ function HomePage() {
                     </span>
                   </li>
                 ))}
-            </ul>
+              </ul>
+            )}
             <Button asChild variant="outline" className="mt-4 w-full">
               <Link to="/app/family">See everyone</Link>
             </Button>
@@ -236,7 +293,7 @@ function HomePage() {
             </p>
             {recap.data ? (
               <div className="mt-3 rounded-xl bg-surface-warm p-3 text-sm text-ink">
-                <p className="whitespace-pre-line">{recap.data.summary}</p>
+                <RecapBody text={recap.data.summary} />
                 {recap.data.aiGenerated ? (
                   <p className="mt-2 text-xs text-meta">AI-generated summary · {recap.data.messageCount} messages</p>
                 ) : null}

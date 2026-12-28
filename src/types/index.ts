@@ -102,6 +102,16 @@ export interface Conversation {
 export interface DailyPrompt {
   id: string;
   question: string;
+  selectedBy?: string;
+  candidatesConsidered?: number;
+  aiGenerated?: boolean;
+}
+
+export interface AudioVariantResult {
+  languageCode: LanguageCode;
+  audioUrl: string;
+  audioDurationSec?: number | null;
+  status: string;
 }
 
 export type ChallengeDayStatus = "completed" | "skipped" | "today" | "upcoming";

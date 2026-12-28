@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { endSession } from "@/features/session/session";
+import { endSession, updateSession } from "@/features/session/session";
 import { useActiveCircle } from "@/hooks/use-circle";
 import { friendlyError } from "@/lib/api/client";
 import { pageMeta } from "@/lib/seo";
@@ -86,6 +86,11 @@ function SettingsPage() {
     mutationFn: (patch: Partial<Omit<Profile, "id">>) => service.updateProfile(patch),
     onSuccess: async (next) => {
       queryClient.setQueryData(profileQuery().queryKey, next);
+      updateSession({
+        displayName: next.displayName,
+        interfaceLanguage: next.interfaceLanguage,
+        preferredSpokenLanguage: next.preferredSpokenLanguage,
+      });
       await queryClient.invalidateQueries({ queryKey: ["members"] });
       toast.success("Saved");
     },
@@ -193,14 +198,20 @@ function SettingsPage() {
         />
         <div>
           <Label htmlFor="set-voice">Voice for translated audio</Label>
-          <Select value={settings.defaultVoice} onValueChange={(v) => set({ defaultVoice: v })}>
+          <Select
+            value={settings.defaultVoice || "auto"}
+            onValueChange={(v) => set({ defaultVoice: v === "auto" ? "" : v })}
+          >
             <SelectTrigger id="set-voice" className="mt-1.5">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="warm-1">Warm voice 1</SelectItem>
-              <SelectItem value="warm-2">Warm voice 2</SelectItem>
-              <SelectItem value="clear-1">Clear voice</SelectItem>
+              <SelectItem value="auto">Automatic (best voice for language)</SelectItem>
+              <SelectItem value="roopa_en_conversational">Roopa — warm conversational (English)</SelectItem>
+              <SelectItem value="kavya_hi_conversational">Kavya — warm conversational (Hindi)</SelectItem>
+              <SelectItem value="sanchita_en_companion">Sanchita — gentle companion (English)</SelectItem>
+              <SelectItem value="roopa_bn_conversational">Roopa — conversational (Bengali)</SelectItem>
+              <SelectItem value="simran_en_customer">Simran — clear voice (English)</SelectItem>
             </SelectContent>
           </Select>
         </div>

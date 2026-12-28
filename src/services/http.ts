@@ -3,7 +3,7 @@
  * Used automatically once VITE_API_BASE_URL is set.
  */
 import { apiRequest, apiUpload, resolveApiUrl } from "@/lib/api/client";
-import type { ConversationMessage } from "@/types";
+import type { AudioVariantResult, ConversationMessage } from "@/types";
 import type { BaatLoopService } from "./types";
 
 const V1 = "/api/v1";
@@ -83,6 +83,18 @@ export const httpService: BaatLoopService = {
     return hydrateMessageUrls(msg);
   },
   suggestReplies: (messageId) => apiRequest(`${V1}/messages/${messageId}/suggestions`, { method: "POST" }),
+  translateMessage: (messageId, targetLanguage, style = "natural") =>
+    apiRequest(`${V1}/messages/${messageId}/translate`, {
+      method: "POST",
+      body: { targetLanguage, style },
+    }),
+  generateAudioVariant: async (messageId, targetLanguage) => {
+    const res = await apiRequest<AudioVariantResult>(`${V1}/messages/${messageId}/audio-variant`, {
+      method: "POST",
+      body: { targetLanguage },
+    });
+    return { ...res, audioUrl: resolveApiUrl(res.audioUrl) ?? res.audioUrl };
+  },
   dictateAudio: (blob, languageCode) => {
     const form = new FormData();
     form.append("audio", blob, "dictation.webm");
@@ -97,6 +109,8 @@ export const httpService: BaatLoopService = {
   },
 
   getDailyPrompt: (circleId, index) => apiRequest(`${V1}/circles/${circleId}/prompt?index=${index}`),
+  generateDailyPrompt: (circleId) =>
+    apiRequest(`${V1}/circles/${circleId}/prompt/generate`, { method: "POST" }),
   getWeeklyRecap: (circleId) => apiRequest(`${V1}/circles/${circleId}/recap`),
   getChallenge: (circleId) => apiRequest(`${V1}/challenge?circleId=${circleId}`),
   completeChallengeDay: (enrolmentId, day, conversationId) =>

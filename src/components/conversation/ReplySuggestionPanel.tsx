@@ -1,5 +1,6 @@
 import { Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DEMO_MODE } from "@/services";
 
 /** Suggestions only ever fill the text box — the person edits and sends them. */
 export function ReplySuggestionPanel({
@@ -49,7 +50,11 @@ export function ReplySuggestionPanel({
           ))}
         </ul>
       ) : null}
-      <p className="mt-2 text-xs text-ink-soft">AI suggestions (sample in demo). Nothing is sent until you press Send.</p>
+      <p className="mt-2 text-xs text-ink-soft">
+        {DEMO_MODE
+          ? "AI suggestions (sample in demo). Nothing is sent until you press Send."
+          : "AI-generated suggestions. Nothing is sent until you press Send."}
+      </p>
     </div>
   );
 }

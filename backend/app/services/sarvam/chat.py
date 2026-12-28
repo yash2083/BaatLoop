@@ -8,6 +8,15 @@ from app.services.sarvam.client import SarvamClient
 from app.services.sarvam.models import get_model_spec
 
 
+def strip_json_fence(text: str) -> str:
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if len(lines) >= 2 and lines[-1].strip() == "```":
+            cleaned = "\n".join(lines[1:-1]).strip()
+    return cleaned
+
+
 @dataclass(frozen=True)
 class ChatResult:
     text: str
@@ -49,7 +58,13 @@ class ChatModelProvider:
                 retryable=False,
             )
 
-        effective_max_tokens = max(max_tokens, 1600) if chosen == "sarvam-105b" else max_tokens
+        reasoning_models = {
+            "sarvam-105b",
+            "glm5.3",
+            "deepseekv4.1-flash-1017-interactive",
+            "qwen38-27b",
+        }
+        effective_max_tokens = max(max_tokens, 1600) if chosen in reasoning_models else max_tokens
         body: dict[str, Any] = {
             "model": chosen,
             "messages": messages,
@@ -103,7 +118,7 @@ class ChatModelProvider:
             max_tokens=240,
         )
         try:
-            parsed = json.loads(result.text)
+            parsed = json.loads(strip_json_fence(result.text))
             items = parsed.get("suggestions")
             if isinstance(items, list) and all(isinstance(x, str) for x in items):
                 return [s.strip() for s in items if s.strip()][:3]

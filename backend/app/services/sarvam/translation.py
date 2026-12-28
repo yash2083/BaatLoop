@@ -35,11 +35,14 @@ def select_translation_model(
     style: str,
     settings: Settings,
 ) -> tuple[str, str]:
-    """Route colloquial/code-mixed supported pairs to Mayura; formal or wider coverage to Sarvam-Translate."""
-    both_supported = (
+    """Use sarvam-translate:v1 as default for accurate, hallucination-free Indic<->English translation.
+
+    Mayura (modern-colloquial) is used only when explicitly requested via style == "codemix".
+    """
+    both_mayura = (
         source_language in MAYURA_SUPPORTED_LANGUAGES and target_language in MAYURA_SUPPORTED_LANGUAGES
     )
-    if style == "natural" and both_supported:
+    if style == "codemix" and both_mayura:
         return settings.default_translation_model, "modern-colloquial"
     return settings.default_formal_translation_model, "formal"
 

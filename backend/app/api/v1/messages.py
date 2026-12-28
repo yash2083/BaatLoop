@@ -375,7 +375,7 @@ async def create_audio_variant(
     if existing is None or existing.status != "ready" or not existing.audio_path:
         await check_credit_reserve(db, settings)
         prefs = await db.get(UserSettings, user.id)
-        speaker = prefs.default_voice if prefs else "anushka"
+        speaker = prefs.default_voice if prefs else ""
         res = await tts.synthesize(tr.translated_text, target_language=body.target_language, speaker=speaker)
         key = storage_service.build_key(conv.circle_id, msg.id, f"{body.target_language}.wav")
         await storage_service.put_bytes("generated-audio", key, res.audio_bytes, res.content_type)
@@ -444,7 +444,7 @@ async def suggest_replies(
         await record_job_run(
             db,
             job_type="suggestions",
-            model_id=settings.default_chat_model,
+            model_id="sarvam-105b-conversations",
             status="failed",
             user_id=user.id,
             circle_id=conv.circle_id,
@@ -456,7 +456,7 @@ async def suggest_replies(
     await record_job_run(
         db,
         job_type="suggestions",
-        model_id=settings.default_chat_model,
+        model_id="sarvam-105b-conversations",
         status="ok",
         user_id=user.id,
         circle_id=conv.circle_id,
@@ -507,17 +507,27 @@ async def flag_translation(
     body: TranslateRequestIn,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, object]:
     """Record a redacted quality flag for a poor translation (never stores message text in logs)."""
     msg, conv, _ = await require_message_member(db, message_id, user.id)
+    tr = (
+        await db.execute(
+            select(MessageTranslation).where(
+                MessageTranslation.message_id == msg.id,
+                MessageTranslation.recipient_language == body.target_language,
+            )
+        )
+    ).scalars().first()
+    flagged_model = tr.translation_model if tr and tr.translation_model else settings.default_formal_translation_model
     await record_job_run(
         db,
         job_type="translation_flag",
-        model_id=body.target_language,
+        model_id=flagged_model,
         status="flagged",
         user_id=user.id,
         circle_id=conv.circle_id,
-        error_code="user_flagged_quality",
+        error_code=f"user_flagged_quality:{body.target_language}",
         idempotency_key=f"flag:{msg.id}:{user.id}:{body.target_language}",
     )
     await db.commit()

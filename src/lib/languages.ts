@@ -18,6 +18,8 @@ export const LANGUAGES: LanguageOption[] = [
   { code: "gu-IN", english: "Gujarati", native: "ગુજરાતી" },
   { code: "pa-IN", english: "Punjabi", native: "ਪੰਜਾਬੀ" },
   { code: "od-IN", english: "Odia", native: "ଓଡ଼ିଆ" },
+  { code: "as-IN", english: "Assamese", native: "অসমীয়া" },
+  { code: "ur-IN", english: "Urdu", native: "اردو" },
 ];
 
 export function languageName(code: LanguageCode | null | undefined): string {

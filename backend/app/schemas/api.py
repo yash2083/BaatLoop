@@ -155,7 +155,7 @@ class TextMessageCreateIn(CamelModel):
 
 class TranslateRequestIn(CamelModel):
     target_language: str = Field(min_length=2, max_length=20)
-    style: Literal["natural", "literal"] = "natural"
+    style: Literal["natural", "literal", "codemix"] = "natural"
 
 
 class AudioVariantRequestIn(CamelModel):

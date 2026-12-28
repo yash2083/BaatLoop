@@ -1,9 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { HelpCircle, Mic, Settings } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
 import { useSession } from "@/features/session/session";
 import { useActiveCircle } from "@/hooks/use-circle";
+import { profileQuery } from "@/services/queries";
 import { MAIN_NAV } from "./nav";
 
 const linkClass =
@@ -12,8 +14,9 @@ const activeClass = "bg-sidebar-accent text-sidebar-accent-foreground font-semib
 
 export function DesktopSidebar() {
   const session = useSession();
+  const { data: profile } = useQuery(profileQuery());
   const { circle } = useActiveCircle();
-  const name = session?.displayName || "You";
+  const name = profile?.displayName || session?.displayName || "You";
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col bg-sidebar px-4 py-5 text-sidebar-foreground lg:flex">
       <Link to="/app/home" className="rounded-lg px-1 focus-visible:outline-sidebar-ring" aria-label="BaatLoop home">

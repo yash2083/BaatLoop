@@ -28,7 +28,7 @@ class DictateService:
         content_type: str = "audio/webm",
         language_code: str = "en-IN",
     ) -> DictateResult:
-        url = f"{self.settings.sarvam_base_url.rstrip('/')}/speech-to-text"
+        url = f"{self.settings.sarvam_v2_base_url.rstrip('/')}/dictate"
         payload, latency_ms = await self.client.request_json(
             "POST",
             url,
@@ -37,12 +37,12 @@ class DictateService:
             action="dictate",
             model_id=self.settings.default_dictate_model,
         )
-        raw = str(payload.get("raw_transcript") or payload.get("transcript") or "").strip()
+        raw = str(payload.get("transcript") or payload.get("raw_transcript") or "").strip()
         polished = str(payload.get("text") or payload.get("polished_text") or raw).strip()
         return DictateResult(
             raw_transcript=raw,
             polished_text=polished,
             language_code=str(payload.get("language_code") or language_code),
-            model_id=self.settings.default_dictate_model,
+            model_id=str(payload.get("model") or self.settings.default_dictate_model),
             latency_ms=latency_ms,
         )

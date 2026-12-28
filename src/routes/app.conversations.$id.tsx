@@ -83,6 +83,10 @@ function ConversationPage() {
   const members = allMembers.filter((m) => conversation.memberIds.includes(m.id));
   const others = members.filter((m) => !m.isYou).map((m) => m.displayName);
   const lastFromOther = [...messages].reverse().find((m) => m.sender.id !== profile.id) ?? null;
+  const suggestTarget =
+    lastFromOther ??
+    [...messages].reverse().find((m) => Boolean((m.originalTranscript || m.textBody || "").trim())) ??
+    null;
 
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-8">
@@ -150,7 +154,7 @@ function ConversationPage() {
             conversation={conversation}
             replyTo={replyTo}
             onClearReply={() => setReplyTo(null)}
-            suggestForMessageId={lastFromOther?.id ?? null}
+            suggestForMessageId={suggestTarget?.id ?? null}
           />
         </div>
       </div>

@@ -142,6 +142,8 @@ export function AudioPlayer({
             />
           ))}
           <input
+            id={`seek-${seed}`}
+            name={`seek-${seed}`}
             type="range"
             min={0}
             max={total}

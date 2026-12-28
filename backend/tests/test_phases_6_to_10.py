@@ -102,7 +102,8 @@ async def test_prism_ranked_prompt_and_weekly_recap(client):
     async with get_session_factory()() as db:
         runs = (await db.execute(select(AiJobRun).where(AiJobRun.job_type == "translation_flag"))).scalars().all()
         assert len(runs) == 1
-        assert runs[0].error_code == "user_flagged_quality"
+        assert runs[0].error_code == "user_flagged_quality:kn-IN"
+        assert runs[0].model_id != "kn-IN"
 
 
 async def test_dubbing_consent_voice_agent_and_managed_agent_gates(client):

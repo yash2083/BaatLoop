@@ -1,5 +1,6 @@
 import type {
   AppNotification,
+  AudioVariantResult,
   Challenge,
   CircleAdminSettings,
   CircleRole,
@@ -13,6 +14,8 @@ import type {
   FamilyMember,
   Invite,
   InvitePreview,
+  LanguageCode,
+  MessageTranslation,
   ModelInfo,
   ModelRunResult,
   Profile,
@@ -64,10 +67,17 @@ export interface BaatLoopService {
   ): Promise<ConversationMessage>;
   retryMessage(messageId: string): Promise<ConversationMessage>;
   suggestReplies(messageId: string): Promise<string[]>;
+  translateMessage(
+    messageId: string,
+    targetLanguage: LanguageCode,
+    style?: "natural" | "literal" | "codemix",
+  ): Promise<MessageTranslation>;
+  generateAudioVariant(messageId: string, targetLanguage: LanguageCode): Promise<AudioVariantResult>;
   dictateAudio(blob: Blob, languageCode: string): Promise<DictateResult>;
   flagTranslation(messageId: string, languageCode: string): Promise<void>;
 
   getDailyPrompt(circleId: string, index: number): Promise<DailyPrompt>;
+  generateDailyPrompt(circleId: string): Promise<DailyPrompt>;
   getWeeklyRecap(circleId: string): Promise<WeeklyRecap>;
   getChallenge(circleId: string): Promise<Challenge>;
   completeChallengeDay(enrolmentId: string, day: number, conversationId?: string): Promise<Challenge>;

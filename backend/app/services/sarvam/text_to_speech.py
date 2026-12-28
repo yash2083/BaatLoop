@@ -15,7 +15,22 @@ class TtsResult:
     latency_ms: int
 
 
-_LEGACY_SPEAKERS = frozenset({"anushka", "abhilash", "manisha", "vidya", "arya", "karun", "hitesh"})
+_UNSUPPORTED_SPEAKERS = frozenset(
+    {
+        "anushka",
+        "abhilash",
+        "manisha",
+        "vidya",
+        "arya",
+        "karun",
+        "hitesh",
+        "warm-1",
+        "warm-2",
+        "clear-1",
+        "default",
+        "auto",
+    }
+)
 
 
 class TextToSpeechService:
@@ -38,10 +53,10 @@ class TextToSpeechService:
             "target_language_code": target_language,
             "model": self.settings.default_tts_model,
         }
-        # Only pass speaker when set to a bulbul:v4-flash-compatible voice ID;
+        # Only pass speaker when set to a bulbul:v4-flash-compatible persona ID;
         # omitting it lets Bulbul choose a natural voice for the target language.
         clean_speaker = (speaker or "").strip()
-        if clean_speaker and clean_speaker.lower() not in _LEGACY_SPEAKERS:
+        if clean_speaker and clean_speaker.lower() not in _UNSUPPORTED_SPEAKERS:
             body["speaker"] = clean_speaker
         payload, latency_ms = await self.client.request_json(
             "POST",

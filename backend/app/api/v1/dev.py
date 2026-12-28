@@ -65,15 +65,18 @@ async def get_usage_summary(
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, object]:
-    total_runs = int((await db.execute(select(func.count(AiJobRun.id)))).scalar_one() or 0)
-    spent = float((await db.execute(select(func.coalesce(func.sum(AiJobRun.estimated_credits), 0.0)))).scalar_one() or 0.0)
+    ai_only = AiJobRun.job_type != "translation_flag"
+    total_runs = int((await db.execute(select(func.count(AiJobRun.id)).where(ai_only))).scalar_one() or 0)
+    spent = float((await db.execute(select(func.coalesce(func.sum(AiJobRun.estimated_credits), 0.0)).where(ai_only))).scalar_one() or 0.0)
     by_model_rows = (
         await db.execute(
             select(
                 AiJobRun.model_id,
                 func.count(AiJobRun.id),
                 func.coalesce(func.sum(AiJobRun.estimated_credits), 0.0),
-            ).group_by(AiJobRun.model_id)
+            )
+            .where(ai_only)
+            .group_by(AiJobRun.model_id)
         )
     ).all()
     return {

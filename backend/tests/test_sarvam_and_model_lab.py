@@ -11,9 +11,10 @@ from tests.conftest import auth
 
 def test_translation_router():
     s = Settings()
-    assert select_translation_model("kn-IN", "en-IN", "natural", s) == ("mayura:v1", "modern-colloquial")
+    assert select_translation_model("kn-IN", "en-IN", "natural", s) == ("sarvam-translate:v1", "formal")
     assert select_translation_model("kn-IN", "en-IN", "literal", s) == ("sarvam-translate:v1", "formal")
-    assert select_translation_model("as-IN", "en-IN", "natural", s) == ("sarvam-translate:v1", "formal")
+    assert select_translation_model("kn-IN", "en-IN", "codemix", s) == ("mayura:v1", "modern-colloquial")
+    assert select_translation_model("as-IN", "en-IN", "codemix", s) == ("sarvam-translate:v1", "formal")
 
 
 def test_cosine_similarity():

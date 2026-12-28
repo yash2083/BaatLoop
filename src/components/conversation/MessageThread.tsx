@@ -43,7 +43,13 @@ export function MessageThread({
                 onRetry={(m) => retry.mutate(m)}
               />
             ) : (
-              <TextMessageCard message={message} viewerLanguage={viewerLanguage} isOwn={isOwn} onReply={onReply} />
+              <TextMessageCard
+                message={message}
+                viewerLanguage={viewerLanguage}
+                isOwn={isOwn}
+                playbackSpeed={playbackSpeed}
+                onReply={onReply}
+              />
             )}
           </li>
         );

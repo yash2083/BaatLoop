@@ -12,6 +12,7 @@ import { service } from "@/services";
 import { isProcessing } from "@/services/queries";
 import type { ConversationMessage, LanguageCode } from "@/types";
 import { AudioPlayer } from "./AudioPlayer";
+import { GenerateAudioButton, OnDemandTranslateControl } from "./OnDemandTranslateControl";
 import { ProcessingStatus } from "./ProcessingStatus";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
 import { TranslationPanel } from "./TranslationPanel";
@@ -34,12 +35,16 @@ export function VoiceMessageCard({
   onRetry: (message: ConversationMessage) => void;
 }) {
   const [variant, setVariant] = useState<"original" | "translated">("original");
+  const [selectedLang, setSelectedLang] = useState<LanguageCode | null>(null);
   const [liked, setLiked] = useState(false);
   const [flaggedLangs, setFlaggedLangs] = useState<string[]>([]);
 
   const source = languageName(message.sourceLanguage);
   const translation =
-    message.translations.find((t) => t.languageCode === viewerLanguage) ?? message.translations[0] ?? null;
+    (selectedLang ? message.translations.find((t) => t.languageCode === selectedLang) : null) ??
+    message.translations.find((t) => t.languageCode === viewerLanguage) ??
+    message.translations[message.translations.length - 1] ??
+    null;
   const translatedAudio = translation?.audioUrl ?? null;
   const processing = isProcessing(message);
   const who = isOwn ? "you" : message.sender.displayName;
@@ -102,11 +107,11 @@ export function VoiceMessageCard({
             </p>
             {playingTranslated ? (
               <AudioPlayer
-                key="translated"
+                key={`translated-${translation.languageCode}-${translatedAudio}`}
                 src={translatedAudio}
                 durationSec={translation.audioDurationSec ?? message.durationSec ?? 0}
                 label={`${translation.languageLabel} translated audio of the message from ${who}`}
-                seed={`${message.id}-t`}
+                seed={`${message.id}-t-${translation.languageCode}`}
                 speed={playbackSpeed}
                 tone="sage"
               />
@@ -150,6 +155,27 @@ export function VoiceMessageCard({
           <TranscriptDisclosure transcript={message.originalTranscript} languageName={source} />
         ) : null}
 
+        {message.translations.length > 1 ? (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Available translations">
+            {message.translations.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={translation?.languageCode === t.languageCode}
+                onClick={() => setSelectedLang(t.languageCode)}
+                className={cn(
+                  "min-h-9 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors",
+                  translation?.languageCode === t.languageCode
+                    ? "bg-sage-soft text-sage-deep"
+                    : "bg-secondary text-ink-soft hover:text-ink",
+                )}
+              >
+                {t.languageLabel}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         {translation && translation.status === "ready" ? (
           <TranslationPanel
             languageLabel={translation.languageLabel}
@@ -164,7 +190,16 @@ export function VoiceMessageCard({
                 })
                 .catch((error: unknown) => toast.error("Could not flag translation", { description: friendlyError(error) }));
             }}
-          />
+          >
+            {!translatedAudio ? (
+              <GenerateAudioButton
+                messageId={message.id}
+                conversationId={message.conversationId}
+                languageCode={translation.languageCode}
+                languageLabel={translation.languageLabel}
+              />
+            ) : null}
+          </TranslationPanel>
         ) : null}
 
         {message.processingStatus === "partial" && translation ? (
@@ -188,11 +223,16 @@ export function VoiceMessageCard({
         ) : null}
       </div>
 
-      <footer className="mt-3 flex items-center gap-1">
+      <footer className="mt-3 flex flex-wrap items-center gap-1">
         <Button variant="ghost" size="sm" className="h-11 text-ink" onClick={() => onReply(message)}>
           <Reply aria-hidden="true" />
           Reply
         </Button>
+        <OnDemandTranslateControl
+          message={message}
+          defaultTarget={viewerLanguage}
+          onTranslated={(lang) => setSelectedLang(lang)}
+        />
         <Button
           variant="ghost"
           size="icon"

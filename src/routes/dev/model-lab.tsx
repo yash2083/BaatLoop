@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ArrowLeft, CircleCheck, Loader2, Lock, Play, TriangleAlert } from "lucide-react";
 import { useState } from "react";
@@ -85,6 +85,7 @@ interface Run {
 
 function ModelLab() {
   const { canAdmin } = useActiveCircle();
+  const queryClient = useQueryClient();
   const models = useQuery(modelsQuery());
   const usage = useQuery({ ...usageQuery(), enabled: canAdmin });
   const [type, setType] = useState<ModelType>("chat");
@@ -124,14 +125,22 @@ function ModelLab() {
 
   const run = () => {
     setRuns(selected.map((m) => ({ modelId: m.id, status: "running" })));
-    for (const m of selected) {
-      service
-        .runModelTest(m.id, testId, input)
-        .then((result) => setRuns((prev) => prev.map((r) => (r.modelId === m.id ? { modelId: m.id, status: "done", result } : r))))
-        .catch((error: unknown) =>
-          setRuns((prev) => prev.map((r) => (r.modelId === m.id ? { modelId: m.id, status: "error", error: friendlyError(error) } : r))),
-        );
-    }
+    void Promise.allSettled(
+      selected.map((m) =>
+        service
+          .runModelTest(m.id, testId, input)
+          .then((result) =>
+            setRuns((prev) => prev.map((r) => (r.modelId === m.id ? { modelId: m.id, status: "done", result } : r))),
+          )
+          .catch((error: unknown) =>
+            setRuns((prev) =>
+              prev.map((r) => (r.modelId === m.id ? { modelId: m.id, status: "error", error: friendlyError(error) } : r)),
+            ),
+          ),
+      ),
+    ).finally(() => {
+      void queryClient.invalidateQueries({ queryKey: ["usage"] });
+    });
   };
 
   return (

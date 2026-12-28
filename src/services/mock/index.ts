@@ -369,6 +369,30 @@ export const mockService: BaatLoopService = {
       "I'll call this weekend so we can talk properly.",
     ];
   },
+  async translateMessage(messageId, targetLanguage) {
+    await delay(300);
+    const m = findMessage(messageId);
+    const tr = {
+      id: `${m.id}-${targetLanguage}`,
+      languageCode: targetLanguage,
+      languageLabel: languageName(targetLanguage),
+      translatedText: SAMPLE_TRANSLATION,
+      status: "ready" as const,
+      audioUrl: null,
+    };
+    m.translations = [...m.translations.filter((t) => t.languageCode !== targetLanguage), tr];
+    return clone(tr);
+  },
+  async generateAudioVariant(messageId, targetLanguage) {
+    await delay(400);
+    const m = findMessage(messageId);
+    const tr = m.translations.find((t) => t.languageCode === targetLanguage);
+    if (tr) {
+      tr.audioUrl = DEMO_AUDIO;
+      tr.audioDurationSec = 6;
+    }
+    return { languageCode: targetLanguage, audioUrl: DEMO_AUDIO, audioDurationSec: 6, status: "ready" };
+  },
   async dictateAudio(_blob, languageCode) {
     await delay(500);
     return {
@@ -386,6 +410,16 @@ export const mockService: BaatLoopService = {
     await delay(200);
     const i = ((index % DAILY_PROMPTS.length) + DAILY_PROMPTS.length) % DAILY_PROMPTS.length;
     return { id: `prompt-${i}`, question: DAILY_PROMPTS[i] ?? "" };
+  },
+  async generateDailyPrompt() {
+    await delay(450);
+    return {
+      id: `ai-prompt-${Date.now()}`,
+      question: "What is one family recipe or snack you wish we could cook together this weekend?",
+      selectedBy: "sarvam-prism",
+      candidatesConsidered: 3,
+      aiGenerated: true,
+    };
   },
   async getWeeklyRecap(circleId) {
     await delay(450);

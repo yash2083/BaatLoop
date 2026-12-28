@@ -1,33 +1,85 @@
 import { ChevronDown, Languages, Paperclip, Reply } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { friendlyError } from "@/lib/api/client";
 import { formatWhen } from "@/lib/format";
 import { languageName } from "@/lib/languages";
 import { cn } from "@/lib/utils";
+import { service } from "@/services";
 import type { ConversationMessage, LanguageCode } from "@/types";
+import { AudioPlayer } from "./AudioPlayer";
+import { GenerateAudioButton, OnDemandTranslateControl } from "./OnDemandTranslateControl";
 import { TranslationPanel } from "./TranslationPanel";
 
 export function TextMessageCard({
   message,
   viewerLanguage,
   isOwn,
+  playbackSpeed,
   onReply,
 }: {
   message: ConversationMessage;
   viewerLanguage: LanguageCode;
   isOwn: boolean;
+  playbackSpeed: number;
   onReply: (message: ConversationMessage) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [selectedLang, setSelectedLang] = useState<LanguageCode | null>(null);
+  const [flaggedLangs, setFlaggedLangs] = useState<string[]>([]);
   const source = languageName(message.sourceLanguage);
+  const readyTranslations = message.translations.filter((t) => t.status === "ready");
   const translation =
-    message.translations.find((t) => t.languageCode === viewerLanguage && t.status === "ready") ??
-    message.translations.find((t) => t.status === "ready") ??
+    (selectedLang ? readyTranslations.find((t) => t.languageCode === selectedLang) : null) ??
+    readyTranslations.find((t) => t.languageCode === viewerLanguage) ??
+    readyTranslations[readyTranslations.length - 1] ??
     null;
-  // A message written in another language shows its translation straight away, under the original.
-  const showInline = translation !== null && !isOwn && message.sourceLanguage !== viewerLanguage;
+  // Show inline when in another language OR when the user explicitly translated this message on demand.
+  const showInline = translation !== null && (selectedLang !== null || (!isOwn && message.sourceLanguage !== viewerLanguage));
+
+  const renderPanel = () => {
+    if (!translation) return null;
+    return (
+      <TranslationPanel
+        languageLabel={translation.languageLabel}
+        text={translation.translatedText}
+        flagged={flaggedLangs.includes(translation.languageCode)}
+        onFlag={() => {
+          service
+            .flagTranslation(message.id, translation.languageCode)
+            .then(() => {
+              setFlaggedLangs((prev) => [...prev, translation.languageCode]);
+              toast.success("Thanks — translation flagged for review");
+            })
+            .catch((error: unknown) => toast.error("Could not flag translation", { description: friendlyError(error) }));
+        }}
+      >
+        {translation.audioUrl ? (
+          <div className="mt-2.5 rounded-lg bg-card p-2.5">
+            <AudioPlayer
+              key={translation.audioUrl}
+              src={translation.audioUrl}
+              durationSec={translation.audioDurationSec ?? 4}
+              label={`${translation.languageLabel} audio for message from ${isOwn ? "you" : message.sender.displayName}`}
+              seed={`${message.id}-${translation.languageCode}`}
+              speed={playbackSpeed}
+              tone="sage"
+            />
+          </div>
+        ) : (
+          <GenerateAudioButton
+            messageId={message.id}
+            conversationId={message.conversationId}
+            languageCode={translation.languageCode}
+            languageLabel={translation.languageLabel}
+          />
+        )}
+      </TranslationPanel>
+    );
+  };
 
   return (
     <article
@@ -56,9 +108,28 @@ export function TextMessageCard({
           </p>
         ) : null}
 
-        {translation && showInline ? (
-          <TranslationPanel languageLabel={translation.languageLabel} text={translation.translatedText} />
+        {readyTranslations.length > 1 ? (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Available translations">
+            {readyTranslations.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={translation?.languageCode === t.languageCode}
+                onClick={() => setSelectedLang(t.languageCode)}
+                className={cn(
+                  "min-h-9 cursor-pointer rounded-full px-3 text-xs font-semibold transition-colors",
+                  translation?.languageCode === t.languageCode
+                    ? "bg-sage-soft text-sage-deep"
+                    : "bg-secondary text-ink-soft hover:text-ink",
+                )}
+              >
+                {t.languageLabel}
+              </button>
+            ))}
+          </div>
         ) : null}
+
+        {translation && showInline ? renderPanel() : null}
 
         {translation && !showInline ? (
           <Collapsible open={open} onOpenChange={setOpen}>
@@ -70,18 +141,24 @@ export function TextMessageCard({
                 aria-hidden="true"
               />
             </CollapsibleTrigger>
-            <CollapsibleContent className="mt-1">
-              <TranslationPanel languageLabel={translation.languageLabel} text={translation.translatedText} />
-            </CollapsibleContent>
+            <CollapsibleContent className="mt-1">{renderPanel()}</CollapsibleContent>
           </Collapsible>
         ) : null}
       </div>
 
-      <footer className="mt-2">
+      <footer className="mt-2 flex flex-wrap items-center gap-1">
         <Button variant="ghost" size="sm" className="h-11 text-ink" onClick={() => onReply(message)}>
           <Reply aria-hidden="true" />
           Reply
         </Button>
+        <OnDemandTranslateControl
+          message={message}
+          defaultTarget={viewerLanguage}
+          onTranslated={(lang) => {
+            setSelectedLang(lang);
+            setOpen(true);
+          }}
+        />
       </footer>
     </article>
   );
