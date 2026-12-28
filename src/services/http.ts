@@ -125,6 +125,14 @@ export const httpService: BaatLoopService = {
   updateSettings: (patch) => apiRequest(`${V1}/settings/privacy`, { method: "PATCH", body: patch }),
   listNotifications: () => apiRequest(`${V1}/notifications`),
 
+  getWhatsAppLink: () => apiRequest(`${V1}/whatsapp/link`),
+  saveWhatsAppLink: (input) => apiRequest(`${V1}/whatsapp/link`, { method: "POST", body: input }),
+  updateWhatsAppLink: (patch) => apiRequest(`${V1}/whatsapp/link`, { method: "PATCH", body: patch }),
+  unlinkWhatsApp: () => apiRequest(`${V1}/whatsapp/link`, { method: "DELETE" }),
+  sendWhatsAppTest: async () => {
+    await apiRequest(`${V1}/whatsapp/notify-test`, { method: "POST" });
+  },
+
   listModels: () => apiRequest(`${V1}/dev/models`),
   runModelTest: (modelId, testCaseId, input) =>
     apiRequest(`${V1}/dev/model-evaluations`, {

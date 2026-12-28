@@ -47,9 +47,18 @@ class Settings(BaseSettings):
     enable_dubbing: bool = False
     enable_voice_agents: bool = False
     enable_managed_agents: bool = False
+    enable_whatsapp: bool = False
     credit_warning_threshold: float = 1500.0
     credit_reserve_threshold: float = 100.0
     credit_budget: float = 2000.0
+
+    # Meta WhatsApp Cloud API (server-side only — never expose to browser)
+    whatsapp_phone_number_id: str = ""
+    whatsapp_access_token: str = ""
+    whatsapp_verify_token: str = ""
+    whatsapp_app_secret: str = ""
+    whatsapp_api_version: str = "v22.0"
+    whatsapp_bot_display_number: str = ""
 
     # Private storage & upload guardrails.
     storage_backend: str = "local"  # "local" or "supabase"
@@ -82,6 +91,14 @@ class Settings(BaseSettings):
     @property
     def sarvam_configured(self) -> bool:
         return bool(self.sarvam_api_key.strip())
+
+    @property
+    def whatsapp_configured(self) -> bool:
+        return bool(
+            self.enable_whatsapp
+            and self.whatsapp_phone_number_id.strip()
+            and self.whatsapp_access_token.strip()
+        )
 
 
 @lru_cache

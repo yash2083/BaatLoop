@@ -19,6 +19,8 @@ import type {
   UsageSummary,
   UserSettings,
   WeeklyRecap,
+  WhatsAppLinkInput,
+  WhatsAppLinkStatus,
 } from "@/types";
 
 export interface VoiceUpload {
@@ -81,6 +83,12 @@ export interface BaatLoopService {
   getSettings(): Promise<UserSettings>;
   updateSettings(patch: Partial<UserSettings>): Promise<UserSettings>;
   listNotifications(): Promise<AppNotification[]>;
+
+  getWhatsAppLink(): Promise<WhatsAppLinkStatus>;
+  saveWhatsAppLink(input: WhatsAppLinkInput): Promise<WhatsAppLinkStatus>;
+  updateWhatsAppLink(patch: Partial<Omit<WhatsAppLinkInput, "phone">>): Promise<WhatsAppLinkStatus>;
+  unlinkWhatsApp(): Promise<void>;
+  sendWhatsAppTest(): Promise<void>;
 
   listModels(): Promise<ModelInfo[]>;
   runModelTest(modelId: string, testCaseId: string, input: string): Promise<ModelRunResult>;

@@ -296,6 +296,17 @@ class MessageProcessingService:
         msg.processing_status = "partial" if failed_steps else "ready"
         await db.commit()
 
+        # Notify opted-in relatives on WhatsApp (never fails core message delivery).
+        if self.settings.whatsapp_configured and msg.processing_status in ("ready", "partial"):
+            from app.services.whatsapp.handler import WhatsAppBotService
+
+            try:
+                await WhatsAppBotService(
+                    translator=self.translator, tts=self.tts, storage=self.storage, settings=self.settings
+                ).notify_circle_members(db, msg, conv)
+            except Exception as exc:
+                logger.warning(f"Post-pipeline WhatsApp notification failed: {type(exc).__name__}", extra={"action": "wa_notify_error"})
+
     async def _latest_transcript(self, db: AsyncSession, message_id: str) -> MessageTranscript | None:
         result = await db.execute(
             select(MessageTranscript)

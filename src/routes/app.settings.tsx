@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { LanguageSelect } from "@/components/feedback/LanguageSelect";
 import { RouteError, RoutePending } from "@/components/feedback/RouteStates";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { WhatsAppLinkCard } from "@/components/settings/WhatsAppLinkCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -292,6 +293,8 @@ function SettingsPage() {
           </div>
         ) : null}
       </Section>
+
+      <WhatsAppLinkCard circles={circles} defaultLanguage={profile.preferredSpokenLanguage} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Button

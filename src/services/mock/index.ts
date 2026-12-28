@@ -495,6 +495,46 @@ export const mockService: BaatLoopService = {
     return clone(getDb().notifications);
   },
 
+  async getWhatsAppLink() {
+    await delay(120);
+    return { configured: false, botDisplayNumber: null, linked: false };
+  },
+  async saveWhatsAppLink(input) {
+    await delay(300);
+    const tail = input.phone.replace(/\D/g, "").slice(-4) || "0000";
+    return {
+      configured: false,
+      botDisplayNumber: null,
+      linked: true,
+      phoneMasked: `+********${tail}`,
+      defaultCircleId: input.defaultCircleId ?? null,
+      defaultConversationId: input.defaultConversationId ?? null,
+      preferredLanguage: input.preferredLanguage ?? "en-IN",
+      verified: false,
+      notificationsEnabled: input.notificationsEnabled ?? true,
+      sendVoiceReplies: input.sendVoiceReplies ?? true,
+      optedOut: false,
+      verificationCode: "123456",
+    };
+  },
+  async updateWhatsAppLink(patch) {
+    await delay(150);
+    return {
+      configured: false,
+      linked: true,
+      preferredLanguage: patch.preferredLanguage ?? "en-IN",
+      notificationsEnabled: patch.notificationsEnabled ?? true,
+      sendVoiceReplies: patch.sendVoiceReplies ?? true,
+      verified: false,
+    };
+  },
+  async unlinkWhatsApp() {
+    await delay(150);
+  },
+  async sendWhatsAppTest() {
+    throw new Error("Connect the backend with Meta WhatsApp Cloud API credentials to send test alerts.");
+  },
+
   async listModels() {
     await delay(250);
     return clone(getDb().models);

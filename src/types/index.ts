@@ -216,3 +216,27 @@ export interface UsageSummary {
   reserveThreshold: number;
   byModel: { modelId: string; runs: number; estimatedCredits: number }[];
 }
+
+export interface WhatsAppLinkStatus {
+  configured: boolean;
+  botDisplayNumber?: string | null;
+  linked: boolean;
+  phoneMasked?: string;
+  defaultCircleId?: string | null;
+  defaultConversationId?: string | null;
+  preferredLanguage?: LanguageCode;
+  verified?: boolean;
+  notificationsEnabled?: boolean;
+  sendVoiceReplies?: boolean;
+  optedOut?: boolean;
+  verificationCode?: string;
+}
+
+export interface WhatsAppLinkInput {
+  phone: string;
+  defaultCircleId?: string | null;
+  defaultConversationId?: string | null;
+  preferredLanguage?: LanguageCode;
+  notificationsEnabled?: boolean;
+  sendVoiceReplies?: boolean;
+}

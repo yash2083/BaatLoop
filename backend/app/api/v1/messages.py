@@ -89,9 +89,11 @@ async def list_messages(
 async def send_text_message(
     conversation_id: str,
     body: TextMessageCreateIn,
+    background_tasks: BackgroundTasks,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
 ) -> ConversationMessageOut:
     conv, _ = await require_conversation_member(db, conversation_id, user.id)
     if idempotency_key:
@@ -122,6 +124,19 @@ async def send_text_message(
     conv.updated_at = utcnow()
     await db.commit()
     await db.refresh(msg)
+    if settings.whatsapp_configured:
+        from app.db.session import get_session_factory
+        from app.models.entities import Conversation as ConvModel
+        from app.services.whatsapp.handler import WhatsAppBotService
+
+        async def _notify() -> None:
+            async with get_session_factory()() as session:
+                m_row = await session.get(Message, msg.id)
+                c_row = await session.get(ConvModel, conv.id)
+                if m_row and c_row:
+                    await WhatsAppBotService(settings=settings).notify_circle_members(session, m_row, c_row)
+
+        background_tasks.add_task(_notify)
     return await serialize_message(db, msg)
 
 

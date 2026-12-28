@@ -306,3 +306,37 @@ class ConsentRecord(Base):
     scope: Mapped[dict] = mapped_column(JSON_DOC, default=dict)
     granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class WhatsAppLink(Base):
+    __tablename__ = "whatsapp_links"
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), unique=True)
+    phone_e164: Mapped[str] = mapped_column(String(24), unique=True)
+    default_circle_id: Mapped[str | None] = mapped_column(
+        ForeignKey("family_circles.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    default_conversation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    preferred_language: Mapped[str] = mapped_column(String(20), default="en-IN")
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    verification_code_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    verification_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notifications_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    send_voice_replies: Mapped[bool] = mapped_column(Boolean, default=True)
+    opted_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class WhatsAppEvent(Base):
+    __tablename__ = "whatsapp_events"
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    wa_message_id: Mapped[str] = mapped_column(String(128), unique=True)
+    direction: Mapped[str] = mapped_column(String(16))  # inbound | outbound
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
