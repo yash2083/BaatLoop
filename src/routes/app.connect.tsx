@@ -193,11 +193,13 @@ function LiveMediaStage({
 }) {
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteContainerRef = useRef<HTMLDivElement | null>(null);
+  const remoteAudioRef = useRef<HTMLDivElement | null>(null);
   const lkRoomRef = useRef<Room | null>(null);
   const [status, setStatus] = useState<"connecting" | "connected" | "error">("connecting");
   const [errMsg, setErrMsg] = useState<string | null>(null);
-  const [micOn, setMicOn] = useState(true);
-  const [camOn, setCamOn] = useState(room.callType !== "audio");
+  const [micOn, setMicOn] = useState(false);
+  const [camOn, setCamOn] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
   const [remoteCount, setRemoteCount] = useState(0);
 
   useEffect(() => {
@@ -206,22 +208,39 @@ function LiveMediaStage({
     lkRoomRef.current = lkRoom;
 
     const attachTrack = (track: RemoteTrack, pub: RemoteTrackPublication, _p: RemoteParticipant) => {
-      if (!remoteContainerRef.current) return;
-      const el = track.attach();
-      el.dataset["trackSid"] = pub.trackSid;
-      if (track.kind === Track.Kind.Video) {
-        el.className = "h-full w-full rounded-xl bg-ink object-cover";
+      if (track.kind === Track.Kind.Audio) {
+        if (!remoteAudioRef.current) return;
+        remoteAudioRef.current.querySelector(`[data-track-sid="${pub.trackSid}"]`)?.remove();
+        const el = track.attach() as HTMLAudioElement;
+        el.dataset["trackSid"] = pub.trackSid;
+        el.autoplay = true;
+        el.muted = false;
+        remoteAudioRef.current.appendChild(el);
+        void el.play().catch(() => setAudioBlocked(true));
+        return;
       }
+      if (!remoteContainerRef.current) return;
+      remoteContainerRef.current.querySelector(`[data-track-sid="${pub.trackSid}"]`)?.remove();
+      const el = track.attach() as HTMLVideoElement;
+      el.dataset["trackSid"] = pub.trackSid;
+      el.autoplay = true;
+      el.playsInline = true;
+      el.muted = true; // Audio plays through its dedicated <audio> track element above.
+      el.className = "h-44 w-full rounded-xl bg-ink object-cover";
       remoteContainerRef.current.appendChild(el);
     };
 
     const detachTrack = (track: RemoteTrack, pub: RemoteTrackPublication) => {
       track.detach().forEach((el) => el.remove());
       remoteContainerRef.current?.querySelector(`[data-track-sid="${pub.trackSid}"]`)?.remove();
+      remoteAudioRef.current?.querySelector(`[data-track-sid="${pub.trackSid}"]`)?.remove();
     };
 
     lkRoom.on(RoomEvent.TrackSubscribed, attachTrack);
     lkRoom.on(RoomEvent.TrackUnsubscribed, detachTrack);
+    lkRoom.on(RoomEvent.AudioPlaybackStatusChanged, () => {
+      setAudioBlocked(!lkRoom.canPlaybackAudio);
+    });
     lkRoom.on(RoomEvent.ParticipantConnected, () => setRemoteCount(lkRoom.remoteParticipants.size));
     lkRoom.on(RoomEvent.ParticipantDisconnected, () => setRemoteCount(lkRoom.remoteParticipants.size));
     lkRoom.on(RoomEvent.Disconnected, () => {
@@ -237,19 +256,56 @@ function LiveMediaStage({
           await lkRoom.disconnect();
           return;
         }
-        await lkRoom.localParticipant.setMicrophoneEnabled(true);
-        if (room.callType !== "audio") {
-          await lkRoom.localParticipant.setCameraEnabled(true);
-          const camPub = lkRoom.localParticipant.getTrackPublication(Track.Source.Camera);
-          if (camPub?.videoTrack && localVideoRef.current) {
-            camPub.videoTrack.attach(localVideoRef.current);
+        // Explicitly unlock browser audio playback for remote participants.
+        await lkRoom.startAudio().catch(() => {});
+        setAudioBlocked(!lkRoom.canPlaybackAudio);
+
+        // Attach any tracks that were already subscribed before mount finished.
+        lkRoom.remoteParticipants.forEach((p) => {
+          p.trackPublications.forEach((pub) => {
+            if (pub.isSubscribed && pub.track) {
+              attachTrack(pub.track as RemoteTrack, pub as RemoteTrackPublication, p);
+            }
+          });
+        });
+
+        // Enable mic and camera independently so one permission issue doesn't block the other.
+        try {
+          await lkRoom.localParticipant.setMicrophoneEnabled(true);
+          if (!cancelled) setMicOn(true);
+        } catch {
+          if (!cancelled) {
+            setMicOn(false);
+            toast.error("Microphone access blocked", {
+              description: "Allow microphone permission in your browser address bar, then click Unmute.",
+            });
           }
         }
+
+        if (room.callType !== "audio") {
+          try {
+            await lkRoom.localParticipant.setCameraEnabled(true);
+            const camPub = lkRoom.localParticipant.getTrackPublication(Track.Source.Camera);
+            if (camPub?.videoTrack && localVideoRef.current) {
+              camPub.videoTrack.attach(localVideoRef.current);
+            }
+            if (!cancelled) setCamOn(true);
+          } catch {
+            if (!cancelled) {
+              setCamOn(false);
+              toast.error("Camera unavailable", {
+                description: "You can still talk with audio or allow camera permission and click Camera on.",
+              });
+            }
+          }
+        }
+
         setRemoteCount(lkRoom.remoteParticipants.size);
         setStatus("connected");
       } catch (err) {
         if (!cancelled) {
-          setErrMsg(friendlyError(err));
+          const msg = err instanceof Error && !("kind" in err) ? err.message : friendlyError(err);
+          setErrMsg(msg);
           setStatus("error");
         }
       }
@@ -264,13 +320,29 @@ function LiveMediaStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.id, room.callType]);
 
+  const enableAudio = async () => {
+    try {
+      await lkRoomRef.current?.startAudio();
+      remoteAudioRef.current?.querySelectorAll("audio").forEach((el) => {
+        el.muted = false;
+        void el.play().catch(() => {});
+      });
+      setAudioBlocked(false);
+      toast.success("Audio enabled");
+    } catch {
+      toast.error("Could not start audio — click anywhere on the page and try again.");
+    }
+  };
+
   const toggleMic = async () => {
     const next = !micOn;
     try {
       await lkRoomRef.current?.localParticipant.setMicrophoneEnabled(next);
       setMicOn(next);
     } catch (err) {
-      toast.error("Could not toggle microphone", { description: friendlyError(err) });
+      toast.error("Could not toggle microphone", {
+        description: err instanceof Error ? err.message : friendlyError(err),
+      });
     }
   };
 
@@ -284,7 +356,9 @@ function LiveMediaStage({
       }
       setCamOn(next);
     } catch (err) {
-      toast.error("Could not toggle camera", { description: friendlyError(err) });
+      toast.error("Could not toggle camera", {
+        description: err instanceof Error ? err.message : friendlyError(err),
+      });
     }
   };
 
@@ -292,7 +366,7 @@ function LiveMediaStage({
     <section className="card-surface overflow-hidden border-terracotta/50 p-4 sm:p-5" aria-label="Active WebRTC family call">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold tracking-wide text-terracotta-dark uppercase">Live WebRTC Call</p>
+          <p className="text-xs font-semibold tracking-wide text-terracotta-dark uppercase">Live Call</p>
           <h2 className="text-lg font-bold text-ink">{room.title}</h2>
         </div>
         <StatusBadge tone={status === "connected" ? "positive" : status === "error" ? "danger" : "warning"}>
@@ -304,13 +378,25 @@ function LiveMediaStage({
         </StatusBadge>
       </div>
 
+      {/* Dedicated hidden audio container so remote <audio> tracks never collide with video layout */}
+      <div ref={remoteAudioRef} className="sr-only" aria-hidden="true" />
+
+      {audioBlocked ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ochre bg-ochre-soft p-3 text-sm text-ink" role="alert">
+          <span>Your browser paused incoming audio. Click to hear family members.</span>
+          <Button type="button" size="sm" onClick={() => void enableAudio()}>
+            Enable sound
+          </Button>
+        </div>
+      ) : null}
+
       {status === "error" ? (
         <p className="mt-3 rounded-xl bg-danger-soft p-3 text-sm text-ink" role="alert">
           {errMsg ?? "Could not connect to LiveKit media server. Check camera/mic permissions and LIVEKIT_* configuration."}
         </p>
       ) : (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div ref={remoteContainerRef} className="flex min-h-44 items-center justify-center rounded-xl bg-surface-warm p-3 text-center text-sm text-muted-foreground">
+          <div ref={remoteContainerRef} className="flex min-h-44 flex-col items-center justify-center gap-2 rounded-xl bg-surface-warm p-2 text-center text-sm text-muted-foreground">
             {remoteCount === 0 ? "Waiting for family members to join…" : null}
           </div>
           {room.callType !== "audio" ? (
