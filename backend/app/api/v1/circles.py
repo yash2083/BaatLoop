@@ -1,16 +1,24 @@
+import json
+from datetime import timedelta
+
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthUser, get_current_user
-from app.core.errors import ForbiddenError, NotFoundError
+from app.core.config import Settings, get_settings
+from app.core.errors import CreditExhaustedError, ForbiddenError, NotFoundError, ProviderError
 from app.db.base import utcnow
 from app.db.session import get_db
 from app.models.entities import (
     ChallengeEnrolment,
     CircleAdminSettings,
+    Conversation,
+    DailyPrompt,
     FamilyCircle,
     FamilyMember,
+    Message,
+    MessageTranscript,
     Profile,
 )
 from app.schemas.api import (
@@ -25,6 +33,10 @@ from app.schemas.api import (
 )
 from app.services.access import require_circle_admin, require_circle_member
 from app.services.challenge_data import DAILY_PROMPTS
+from app.services.sarvam.chat import ChatModelProvider
+from app.services.sarvam.client import check_credit_reserve, record_job_run
+from app.services.sarvam.decisions import DecisionService
+from app.services.sarvam.managed_agents import ManagedAgentsService
 
 router = APIRouter(prefix="/circles", tags=["circles"])
 
@@ -285,3 +297,218 @@ async def get_daily_prompt(
     await require_circle_member(db, circle_id, user.id)
     idx = index % len(DAILY_PROMPTS)
     return DailyPromptOut(id=f"prompt-{idx}", question=DAILY_PROMPTS[idx])
+
+
+def get_prompt_chat_provider() -> ChatModelProvider:
+    return ChatModelProvider()
+
+
+def get_prompt_decision_service() -> DecisionService:
+    return DecisionService()
+
+
+@router.post("/{circle_id}/prompt/generate")
+async def generate_daily_prompt(
+    circle_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    chat: ChatModelProvider = Depends(get_prompt_chat_provider),
+    decisions: DecisionService = Depends(get_prompt_decision_service),
+) -> dict[str, object]:
+    """Draft 3 warm conversation starters and use Sarvam Prism to choose the best candidate."""
+    await require_circle_member(db, circle_id, user.id)
+    prof = await db.get(Profile, user.id)
+    lang = prof.preferred_spoken_language if prof else "en-IN"
+    await check_credit_reserve(db, settings)
+
+    draft = await chat.generate(
+        model_id="sarvam-105b-conversations",
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "Write 3 warm, simple family conversation questions suitable for all ages. "
+                    "Never infer emotions, health, or conflict. "
+                    'Return ONLY JSON: {"prompts": ["...", "...", "..."]}.'
+                ),
+            },
+            {"role": "user", "content": f"Language preference: {lang}. Keep each under 20 words."},
+        ],
+        max_tokens=220,
+    )
+    candidates: list[str] = []
+    try:
+        parsed = json.loads(draft.text)
+        raw_list = parsed.get("prompts")
+        if isinstance(raw_list, list):
+            candidates = [str(p).strip() for p in raw_list if str(p).strip()][:3]
+    except json.JSONDecodeError:
+        candidates = [line.strip("- •\t ") for line in draft.text.splitlines() if line.strip()][:3]
+    if not candidates:
+        candidates = [DAILY_PROMPTS[0]]
+
+    chosen = candidates[0]
+    selected_by = "sarvam-105b-conversations"
+    if len(candidates) > 1:
+        try:
+            rank = await decisions.score_choices(
+                text=" | ".join(candidates),
+                choices=candidates,
+                criteria="Select the warmest, simplest, most inclusive question for a multilingual family voice note.",
+                model_id=settings.default_decision_model,
+            )
+            if rank.label in candidates:
+                chosen = rank.label
+                selected_by = rank.model_id
+            await record_job_run(
+                db,
+                job_type="prompt_rank",
+                model_id=rank.model_id,
+                status="ok",
+                user_id=user.id,
+                circle_id=circle_id,
+                latency_ms=rank.latency_ms,
+                estimated_credits=0.1,
+            )
+        except (ProviderError, CreditExhaustedError):
+            # Prism ranking is optional assistance; fall back cleanly to first draft.
+            pass
+
+    prompt_row = DailyPrompt(
+        circle_id=circle_id,
+        prompt_text=chosen,
+        language_code=lang,
+        theme="warmth",
+        created_by_model=selected_by,
+    )
+    db.add(prompt_row)
+    await record_job_run(
+        db,
+        job_type="prompt_generate",
+        model_id=draft.model_id,
+        status="ok",
+        user_id=user.id,
+        circle_id=circle_id,
+        input_tokens=draft.input_tokens,
+        output_tokens=draft.output_tokens,
+        latency_ms=draft.latency_ms,
+        estimated_credits=0.25,
+    )
+    await db.commit()
+    await db.refresh(prompt_row)
+    return {
+        "id": prompt_row.id,
+        "question": prompt_row.prompt_text,
+        "selectedBy": selected_by,
+        "candidatesConsidered": len(candidates),
+        "aiGenerated": True,
+    }
+
+
+@router.get("/{circle_id}/recap")
+async def get_weekly_recap(
+    circle_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    chat: ChatModelProvider = Depends(get_prompt_chat_provider),
+) -> dict[str, object]:
+    """Opt-in weekly family summary covering only messages visible to this circle member."""
+    await require_circle_member(db, circle_id, user.id)
+    since = utcnow() - timedelta(days=7)
+    rows = (
+        await db.execute(
+            select(Message, Profile.display_name)
+            .join(Conversation, Conversation.id == Message.conversation_id)
+            .join(Profile, Profile.id == Message.sender_id)
+            .where(
+                Conversation.circle_id == circle_id,
+                Message.deleted_at.is_(None),
+                Message.created_at >= since,
+            )
+            .order_by(Message.created_at.asc())
+            .limit(40)
+        )
+    ).all()
+
+    if not rows:
+        return {
+            "circleId": circle_id,
+            "messageCount": 0,
+            "summary": "No messages shared in the past 7 days yet.",
+            "aiGenerated": False,
+            "modelId": None,
+        }
+
+    snippets: list[str] = []
+    for msg, sender_name in rows:
+        body = msg.text_body or ""
+        if msg.message_type == "voice" and not body:
+            tr = (
+                await db.execute(
+                    select(MessageTranscript.transcript_text)
+                    .where(MessageTranscript.message_id == msg.id)
+                    .order_by(MessageTranscript.created_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            body = tr or "(voice note)"
+        if body:
+            snippets.append(f"{sender_name}: {body[:160]}")
+
+    if not snippets:
+        return {
+            "circleId": circle_id,
+            "messageCount": len(rows),
+            "summary": f"{len(rows)} family moments were shared this week (no text transcripts yet).",
+            "aiGenerated": False,
+            "modelId": None,
+        }
+
+    await check_credit_reserve(db, settings)
+    res = await chat.generate(
+        model_id="sarvam-105b-conversations",
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "Summarize these family updates in 2-3 warm, factual bullet points. "
+                    "Do not infer emotions, health, or relationships."
+                ),
+            },
+            {"role": "user", "content": "\n".join(snippets)[:2400]},
+        ],
+        max_tokens=260,
+    )
+    await record_job_run(
+        db,
+        job_type="weekly_recap",
+        model_id=res.model_id,
+        status="ok",
+        user_id=user.id,
+        circle_id=circle_id,
+        input_tokens=res.input_tokens,
+        output_tokens=res.output_tokens,
+        latency_ms=res.latency_ms,
+        estimated_credits=0.35,
+    )
+    await db.commit()
+    return {
+        "circleId": circle_id,
+        "messageCount": len(rows),
+        "summary": res.text,
+        "aiGenerated": True,
+        "modelId": res.model_id,
+    }
+
+
+@router.post("/{circle_id}/recap/managed-draft")
+async def create_managed_recap_draft(
+    circle_id: str,
+    theme: str = Query(default="weekly catch-up", max_length=80),
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    await require_circle_admin(db, circle_id, user.id)
+    return await ManagedAgentsService().draft_weekly_recap(circle_id=circle_id, theme=theme)

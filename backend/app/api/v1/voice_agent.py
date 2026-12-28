@@ -13,6 +13,33 @@ from app.services.sarvam.voice_agents import VoiceAgentsService
 router = APIRouter(prefix="/voice-agent", tags=["voice-agent"])
 
 
+@router.get("/consent")
+async def get_consent(
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, object]]:
+    rows = (
+        await db.execute(
+            select(ConsentRecord)
+            .where(ConsentRecord.user_id == user.id)
+            .order_by(ConsentRecord.granted_at.desc())
+        )
+    ).scalars().all()
+    latest: dict[str, ConsentRecord] = {}
+    for row in rows:
+        latest.setdefault(row.consent_type, row)
+    return [
+        {
+            "consentType": ctype,
+            "granted": rec.revoked_at is None,
+            "grantedAt": rec.granted_at.isoformat(),
+            "revokedAt": rec.revoked_at.isoformat() if rec.revoked_at else None,
+            "scope": rec.scope,
+        }
+        for ctype, rec in latest.items()
+    ]
+
+
 @router.post("/consent")
 async def update_consent(
     body: ConsentIn,

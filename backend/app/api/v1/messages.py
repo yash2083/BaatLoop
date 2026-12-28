@@ -484,3 +484,26 @@ async def dictate_audio(
         language_code=res.language_code,
         model_id=res.model_id,
     )
+
+
+@router.post("/messages/{message_id}/translations/flag")
+async def flag_translation(
+    message_id: str,
+    body: TranslateRequestIn,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
+    """Record a redacted quality flag for a poor translation (never stores message text in logs)."""
+    msg, conv, _ = await require_message_member(db, message_id, user.id)
+    await record_job_run(
+        db,
+        job_type="translation_flag",
+        model_id=body.target_language,
+        status="flagged",
+        user_id=user.id,
+        circle_id=conv.circle_id,
+        error_code="user_flagged_quality",
+        idempotency_key=f"flag:{msg.id}:{user.id}:{body.target_language}",
+    )
+    await db.commit()
+    return {"flagged": True, "messageId": msg.id, "languageCode": body.target_language}

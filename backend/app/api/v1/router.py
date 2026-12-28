@@ -7,6 +7,7 @@ from app.api.v1 import (
     conversations,
     dev,
     documents,
+    dubbing,
     health,
     invites,
     media,
@@ -26,6 +27,7 @@ api_router.include_router(conversations.router)
 api_router.include_router(messages.router)
 api_router.include_router(challenge.router)
 api_router.include_router(documents.router)
+api_router.include_router(dubbing.router)
 api_router.include_router(media.router)
 api_router.include_router(settings.router)
 api_router.include_router(voice_agent.router)
