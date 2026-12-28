@@ -9,24 +9,28 @@ from app.services.sarvam.client import SarvamClient
 
 
 @dataclass(frozen=True)
+class ParsedPage:
+    page_number: int
+    text: str
+
+
+@dataclass(frozen=True)
 class DocumentParseResult:
     parsed_text: str
     extracted: dict[str, str]
     model_id: str
     latency_ms: int
+    pages: list[ParsedPage] | None = None
 
 
-def _extract_blocks_text(payload: dict[str, object]) -> str:
-    # Direct legacy / mock shortcut
-    direct = str(payload.get("parsed_text") or payload.get("text") or "").strip()
-    if direct:
-        return direct
-
+def _extract_pages(payload: dict[str, object]) -> list[ParsedPage]:
     documents = payload.get("documents")
     if not isinstance(documents, list):
-        return ""
+        direct = str(payload.get("parsed_text") or payload.get("text") or "").strip()
+        return [ParsedPage(page_number=1, text=direct)] if direct else []
 
-    chunks: list[str] = []
+    pages_out: list[ParsedPage] = []
+    running_page = 0
     for doc in documents:
         if not isinstance(doc, dict):
             continue
@@ -36,6 +40,8 @@ def _extract_blocks_text(payload: dict[str, object]) -> str:
         for page in pages:
             if not isinstance(page, dict):
                 continue
+            running_page += 1
+            page_num = int(page.get("page_num") or page.get("page_number") or running_page)
             blocks = page.get("blocks")
             if not isinstance(blocks, list):
                 continue
@@ -43,11 +49,17 @@ def _extract_blocks_text(payload: dict[str, object]) -> str:
                 (b for b in blocks if isinstance(b, dict)),
                 key=lambda b: int(b.get("reading_order") or 0),
             )
-            for block in ordered:
-                text = str(block.get("text") or "").strip()
-                if text:
-                    chunks.append(text)
-    return "\n\n".join(chunks).strip()
+            text = "\n\n".join(str(b.get("text") or "").strip() for b in ordered if str(b.get("text") or "").strip())
+            if text:
+                pages_out.append(ParsedPage(page_number=page_num, text=text))
+    return pages_out
+
+
+def _extract_blocks_text(payload: dict[str, object]) -> str:
+    pages = _extract_pages(payload)
+    if pages:
+        return "\n\n".join(p.text for p in pages).strip()
+    return str(payload.get("parsed_text") or payload.get("text") or "").strip()
 
 
 class DocumentAIService:
@@ -113,6 +125,7 @@ class DocumentAIService:
                 extracted=extracted,
                 model_id="sarvam-105b-conversations",
                 latency_ms=0,
+                pages=[ParsedPage(page_number=1, text=parsed_text)] if parsed_text else [],
             )
 
         base = self.settings.sarvam_base_url.rstrip("/")
@@ -143,6 +156,7 @@ class DocumentAIService:
                 extracted=extracted,
                 model_id=self.settings.default_document_model,
                 latency_ms=total_ms,
+                pages=_extract_pages(submit_payload),
             )
 
         job_id = str(submit_payload.get("job_id") or "").strip()
@@ -177,11 +191,13 @@ class DocumentAIService:
             model_id=self.settings.default_document_model,
         )
         total_ms += res_ms
-        parsed_text = _extract_blocks_text(res_payload)
+        parsed_pages = _extract_pages(res_payload)
+        parsed_text = "\n\n".join(p.text for p in parsed_pages).strip() or _extract_blocks_text(res_payload)
         extracted = await self.extract_fields(parsed_text)
         return DocumentParseResult(
             parsed_text=parsed_text,
             extracted=extracted,
             model_id=self.settings.default_document_model,
             latency_ms=total_ms,
+            pages=parsed_pages,
         )

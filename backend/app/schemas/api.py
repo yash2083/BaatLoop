@@ -271,6 +271,24 @@ class FamilyDocumentOut(CamelModel):
     parsed_text: str | None = None
     extracted: ExtractedFieldsOut | None = None
     reviewed: bool
+    visibility: Literal["private", "selected", "circle"] = "circle"
+    extraction_status: str = "pending"
+    page_count: int | None = None
+    summary: str | None = None
+
+
+class DocumentStatusOut(CamelModel):
+    id: str
+    status: Literal["processing", "ready", "failed"]
+    extraction_status: str
+    page_count: int | None = None
+    chunk_count: int = 0
+
+
+class DocumentChatIn(CamelModel):
+    question: str = Field(min_length=2, max_length=2000)
+    language_code: str = Field(default="en-IN", max_length=20)
+    speak_reply: bool = False
 
 
 class UserSettingsOut(CamelModel):
@@ -548,6 +566,7 @@ class FamilyQuestOut(CamelModel):
     created_by_model: str | None = None
     source_conversation_id: str | None = None
     source_activity_id: str | None = None
+    source_memory_ids: list[str] = Field(default_factory=list)
     participants: list[QuestParticipantOut]
     responses: list[QuestResponseOut]
     my_status: str
@@ -646,3 +665,192 @@ class ThreeGenActivityOut(CamelModel):
     roundtable: FamilyRoundtableOut | None = None
     created_at: str
     completed_at: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# BaatLoop v4.0: Family Memory Engine, Hybrid RAG & Ask BaatLoop Chatbot
+# ---------------------------------------------------------------------------
+MemoryType = Literal["episodic", "semantic", "procedural"]
+MemoryCategory = Literal["recipe", "tradition", "story", "event", "person", "fact", "document", "other"]
+MemoryVisibility = Literal["private", "selected", "circle"]
+MemoryApprovalStatus = Literal["pending", "approved", "rejected"]
+MemorySourceType = Literal["voice", "text", "document", "conversation", "three_generations", "quest", "manual"]
+
+
+class MemoryFactOut(CamelModel):
+    field: str
+    value: str
+    source_quote: str = ""
+
+
+class MemoryPermissionOut(CamelModel):
+    user_id: str
+    access_level: Literal["view", "edit"] = "view"
+
+
+class MemoryRevisionOut(CamelModel):
+    id: str
+    revision_number: int
+    previous_title: str
+    new_title: str
+    previous_content: str
+    new_content: str
+    modified_by: str | None = None
+    changed_at: str
+
+
+class FamilyMemoryOut(CamelModel):
+    id: str
+    circle_id: str
+    source_id: str | None = None
+    source_type: str = "manual"
+    source_title: str | None = None
+    source_audio_url: str | None = None
+    title: str
+    content: str
+    facts: list[MemoryFactOut] = Field(default_factory=list)
+    memory_type: MemoryType
+    category: MemoryCategory
+    contributor_id: str
+    contributor_name: str
+    original_language: str
+    visibility: MemoryVisibility
+    approval_status: MemoryApprovalStatus
+    confidence: float
+    is_active: bool
+    is_outdated: bool
+    revision_number: int
+    permitted_user_ids: list[str] = Field(default_factory=list)
+    revisions: list[MemoryRevisionOut] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+
+
+class MemoryCreateIn(CamelModel):
+    circle_id: str = Field(min_length=1, max_length=128)
+    title: str = Field(min_length=2, max_length=240)
+    content: str = Field(min_length=2, max_length=6000)
+    memory_type: MemoryType = "semantic"
+    category: MemoryCategory = "story"
+    original_language: str = Field(default="en-IN", max_length=20)
+    visibility: MemoryVisibility = "circle"
+    permitted_user_ids: list[str] = Field(default_factory=list)
+    facts: list[MemoryFactOut] = Field(default_factory=list)
+    approve_immediately: bool = True
+
+
+class MemoryExtractIn(CamelModel):
+    circle_id: str = Field(min_length=1, max_length=128)
+    source_type: MemorySourceType = "text"
+    source_ref_id: str | None = None
+    text: str = Field(min_length=4, max_length=6000)
+    title: str | None = Field(default=None, max_length=240)
+    original_language: str = Field(default="en-IN", max_length=20)
+    visibility: MemoryVisibility = "circle"
+
+
+class MemoryPatchIn(CamelModel):
+    title: str | None = Field(default=None, min_length=2, max_length=240)
+    content: str | None = Field(default=None, min_length=2, max_length=6000)
+    memory_type: MemoryType | None = None
+    category: MemoryCategory | None = None
+    visibility: MemoryVisibility | None = None
+    permitted_user_ids: list[str] | None = None
+    is_outdated: bool | None = None
+    facts: list[MemoryFactOut] | None = None
+
+
+class MemoryApproveIn(CamelModel):
+    decision: Literal["approve", "reject"] = "approve"
+    visibility: MemoryVisibility | None = None
+    permitted_user_ids: list[str] | None = None
+
+
+class MemorySearchIn(CamelModel):
+    circle_id: str = Field(min_length=1, max_length=128)
+    query: str = Field(min_length=2, max_length=1000)
+    top_k: int = Field(default=6, ge=1, le=20)
+    category: MemoryCategory | None = None
+    memory_type: MemoryType | None = None
+    contributor_id: str | None = None
+    document_id: str | None = None
+
+
+class MemoryCitationOut(CamelModel):
+    chunk_id: str
+    memory_id: str | None = None
+    document_id: str | None = None
+    source_id: str | None = None
+    title: str
+    snippet: str
+    category: str
+    source_type: str
+    contributor_name: str
+    original_language: str
+    page_number: int | None = None
+    is_outdated: bool = False
+    score: float
+    created_at: str
+
+
+class ChatActionPreviewOut(CamelModel):
+    action_id: str
+    action_type: Literal["create_family_quest", "propose_memory", "create_three_generations_activity"]
+    title: str
+    summary: str
+    payload: dict[str, object]
+
+
+class ChatActionConfirmIn(CamelModel):
+    circle_id: str = Field(min_length=1, max_length=128)
+    action_type: Literal["create_family_quest", "propose_memory", "create_three_generations_activity"]
+    payload: dict[str, object]
+
+
+class ChatMessageOut(CamelModel):
+    id: str
+    session_id: str
+    role: Literal["user", "assistant"]
+    content: str
+    audio_url: str | None = None
+    audio_duration_sec: int | None = None
+    response_language: str = "en-IN"
+    evidence_status: str = "grounded"  # grounded | insufficient | document_grounded | action_preview | general_note
+    source_memories: list[MemoryCitationOut] = Field(default_factory=list)
+    supporting_documents: list[MemoryCitationOut] = Field(default_factory=list)
+    suggested_questions: list[str] = Field(default_factory=list)
+    suggested_actions: list[ChatActionPreviewOut] = Field(default_factory=list)
+    tts_unavailable_reason: str | None = None
+    created_at: str
+
+
+class ChatSessionOut(CamelModel):
+    id: str
+    circle_id: str
+    title: str
+    selected_language: str
+    document_id: str | None = None
+    created_at: str
+    updated_at: str
+    messages: list[ChatMessageOut] = Field(default_factory=list)
+
+
+class ChatSessionCreateIn(CamelModel):
+    circle_id: str = Field(min_length=1, max_length=128)
+    title: str | None = Field(default=None, max_length=200)
+    selected_language: str = Field(default="en-IN", max_length=20)
+    document_id: str | None = None
+
+
+class ChatMessageSendIn(CamelModel):
+    text: str = Field(min_length=1, max_length=3000)
+    language_code: str | None = Field(default=None, max_length=20)
+    speak_reply: bool = False
+    allow_general_fallback: bool = False
+
+
+class ChatActionConfirmOut(CamelModel):
+    action_type: str
+    created_id: str
+    title: str
+    redirect_to: str

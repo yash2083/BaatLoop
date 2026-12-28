@@ -31,6 +31,23 @@ class ChatResult:
     latency_ms: int
 
 
+@dataclass(frozen=True)
+class ToolCallItem:
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ChatToolResult:
+    text: str
+    tool_calls: list[ToolCallItem]
+    model_id: str
+    input_tokens: int
+    output_tokens: int
+    latency_ms: int
+
+
 class ChatModelProvider:
     """OpenAI-compatible Token Factory /v2 chat adapter (Sarvam 105B and peer models)."""
 
@@ -95,6 +112,61 @@ class ChatModelProvider:
         usage = payload.get("usage") or {}
         return ChatResult(
             text=content,
+            model_id=chosen,
+            input_tokens=int(usage.get("prompt_tokens") or 0),
+            output_tokens=int(usage.get("completion_tokens") or 0),
+            latency_ms=latency_ms,
+        )
+
+    async def generate_with_tools(
+        self,
+        *,
+        model_id: str | None = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        max_tokens: int = 700,
+    ) -> ChatToolResult:
+        """Native OpenAI-compatible function calling on Sarvam Token Factory /v2."""
+        chosen = model_id or self.settings.interactive_chat_model
+        body: dict[str, Any] = {
+            "model": chosen,
+            "messages": messages,
+            "tools": tools,
+            "max_tokens": max_tokens,
+            "temperature": 0.2,
+        }
+        url = f"{self.settings.sarvam_v2_base_url.rstrip('/')}/chat/completions"
+        payload, latency_ms = await self.client.request_json(
+            "POST",
+            url,
+            json_body=body,
+            action="chat_tools",
+            model_id=chosen,
+        )
+        choices = payload.get("choices") or []
+        content = ""
+        parsed_calls: list[ToolCallItem] = []
+        if choices:
+            msg = choices[0].get("message", {}) or {}
+            content = str(msg.get("content") or "").strip()
+            for tc in msg.get("tool_calls") or []:
+                fn = tc.get("function") or {}
+                raw_args = fn.get("arguments") or "{}"
+                try:
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                except json.JSONDecodeError:
+                    args = {}
+                if not isinstance(args, dict):
+                    args = {}
+                name = str(fn.get("name") or "").strip()
+                if name:
+                    parsed_calls.append(
+                        ToolCallItem(id=str(tc.get("id") or name), name=name, arguments=args)
+                    )
+        usage = payload.get("usage") or {}
+        return ChatToolResult(
+            text=content,
+            tool_calls=parsed_calls,
             model_id=chosen,
             input_tokens=int(usage.get("prompt_tokens") or 0),
             output_tokens=int(usage.get("completion_tokens") or 0),

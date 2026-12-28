@@ -562,3 +562,84 @@ async def toggle_reaction(
     await db.commit()
     serialized = await serialize_message(db, msg, viewer_id=user.id)
     return serialized.reactions
+
+
+@router.post("/messages/{message_id}/propose-memory", status_code=201)
+async def propose_memory_from_message(
+    message_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    """Explicitly propose a pending structured family memory from one voice/text message."""
+    from app.api.v1.memories import _serialize_memory
+    from app.models.entities import FamilyMemory, MemorySource
+    from app.services.memory.extractor import MemoryExtractor
+
+    msg, conv, _ = await require_message_member(db, message_id, user.id)
+    transcript = (
+        await db.execute(
+            select(MessageTranscript)
+            .where(MessageTranscript.message_id == msg.id)
+            .order_by(MessageTranscript.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    source_text = ((transcript.transcript_text if transcript else None) or msg.text_body or "").strip()
+    if not source_text:
+        raise ValidationAppError("This message has no text or transcript yet to extract a memory from.")
+
+    sender = await db.get(Profile, msg.sender_id)
+    await check_credit_reserve(db, settings)
+    draft = await MemoryExtractor(settings=settings).extract(
+        source_text,
+        contributor_name=sender.display_name if sender else "Family member",
+        original_language=msg.source_language or "en-IN",
+        hint_title=conv.title,
+    )
+    src = MemorySource(
+        circle_id=conv.circle_id,
+        source_type="voice" if msg.message_type == "voice" else "conversation",
+        source_ref_id=msg.id,
+        contributor_id=msg.sender_id,
+        title=draft.title,
+        original_text=source_text,
+        original_language=msg.source_language or "en-IN",
+        original_audio_path=msg.original_audio_path,
+        source_metadata={"conversationId": conv.id, "messageId": msg.id},
+        processing_status="ready",
+        visibility="circle",
+    )
+    db.add(src)
+    await db.flush()
+
+    mem = FamilyMemory(
+        circle_id=conv.circle_id,
+        source_id=src.id,
+        title=draft.title,
+        content=draft.content,
+        facts_json=draft.facts,
+        memory_type=draft.memory_type,
+        category=draft.category,
+        contributor_id=user.id,
+        original_language=msg.source_language or "en-IN",
+        visibility="circle",
+        approval_status="pending",
+        confidence=draft.confidence,
+    )
+    db.add(mem)
+    await record_job_run(
+        db,
+        job_type="memory_extract",
+        model_id=draft.model_id,
+        status="ok",
+        user_id=user.id,
+        circle_id=conv.circle_id,
+        input_tokens=draft.input_tokens,
+        output_tokens=draft.output_tokens,
+        latency_ms=draft.latency_ms,
+        estimated_credits=0.45,
+    )
+    await db.commit()
+    await db.refresh(mem)
+    return await _serialize_memory(db, mem)

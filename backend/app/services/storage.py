@@ -23,6 +23,7 @@ ALLOWED_DOCUMENT_TYPES = {
     "text/plain",
     "image/jpeg",
     "image/png",
+    "image/tiff",
     "image/webp",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/msword",

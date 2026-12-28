@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     auth,
     challenge,
+    chat,
     circles,
     conversations,
     dev,
@@ -11,6 +12,7 @@ from app.api.v1 import (
     health,
     invites,
     media,
+    memories,
     messages,
     profile,
     quests,
@@ -29,6 +31,8 @@ api_router.include_router(circles.router)
 api_router.include_router(invites.router)
 api_router.include_router(conversations.router)
 api_router.include_router(messages.router)
+api_router.include_router(memories.router)
+api_router.include_router(chat.router)
 api_router.include_router(quests.router)
 api_router.include_router(three_generations.router)
 api_router.include_router(challenge.router)

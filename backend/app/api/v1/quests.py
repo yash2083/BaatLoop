@@ -129,6 +129,7 @@ async def _serialize_quest(db: AsyncSession, q: FamilyQuest, viewer_id: str) -> 
         created_by_model=q.created_by_model,
         source_conversation_id=q.source_conversation_id,
         source_activity_id=q.source_activity_id,
+        source_memory_ids=list(q.source_memory_ids or []),
         participants=participants,
         responses=responses,
         my_status=mine.completion_status if mine else "not_joined",

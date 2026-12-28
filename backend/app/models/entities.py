@@ -277,6 +277,10 @@ class FamilyDocument(Base):
     parsed_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     extracted_json: Mapped[dict | None] = mapped_column(JSON_DOC, nullable=True)
     reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
+    visibility: Mapped[str] = mapped_column(String(20), default="circle")  # private | selected | circle
+    extraction_status: Mapped[str] = mapped_column(String(20), default="pending")
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -461,6 +465,7 @@ class FamilyQuest(Base):
         ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
     )
     source_activity_id: Mapped[str | None] = mapped_column(UUIDString, nullable=True)
+    source_memory_ids: Mapped[list[str]] = mapped_column(JSON_DOC, default=list)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -577,4 +582,137 @@ class FamilyRoundtable(Base):
     tts_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="ready")
     next_quest_suggestion: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# BaatLoop v4.0: Family Memory Engine, RAG Chunks & Ask BaatLoop Chat
+# ---------------------------------------------------------------------------
+class MemorySource(Base):
+    __tablename__ = "memory_sources"
+    __table_args__ = (Index("idx_memory_sources_circle", "circle_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"))
+    source_type: Mapped[str] = mapped_column(String(32))  # voice|text|document|conversation|three_generations|quest|manual
+    source_ref_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    contributor_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(240))
+    original_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    original_language: Mapped[str] = mapped_column(String(20), default="en-IN")
+    original_audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    source_metadata: Mapped[dict] = mapped_column(JSON_DOC, default=dict)
+    processing_status: Mapped[str] = mapped_column(String(20), default="ready")
+    visibility: Mapped[str] = mapped_column(String(20), default="circle")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FamilyMemory(Base):
+    __tablename__ = "family_memories"
+    __table_args__ = (
+        Index("idx_family_memories_circle_status", "circle_id", "approval_status", "is_active", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"))
+    source_id: Mapped[str | None] = mapped_column(
+        ForeignKey("memory_sources.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(240))
+    content: Mapped[str] = mapped_column(Text)
+    facts_json: Mapped[list[dict]] = mapped_column(JSON_DOC, default=list)
+    memory_type: Mapped[str] = mapped_column(String(20), default="semantic")  # episodic|semantic|procedural
+    category: Mapped[str] = mapped_column(String(32), default="story")  # recipe|tradition|story|event|person|fact|document|other
+    contributor_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    original_language: Mapped[str] = mapped_column(String(20), default="en-IN")
+    visibility: Mapped[str] = mapped_column(String(20), default="circle")  # private|selected|circle
+    approval_status: Mapped[str] = mapped_column(String(20), default="pending")  # pending|approved|rejected
+    confidence: Mapped[float] = mapped_column(Float, default=0.8)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_outdated: Mapped[bool] = mapped_column(Boolean, default=False)
+    revision_number: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class MemoryPermission(Base):
+    __tablename__ = "memory_permissions"
+    __table_args__ = (UniqueConstraint("memory_id", "user_id", name="uq_memory_permission"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    memory_id: Mapped[str] = mapped_column(ForeignKey("family_memories.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    access_level: Mapped[str] = mapped_column(String(16), default="view")  # view|edit
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MemoryRevision(Base):
+    __tablename__ = "memory_revisions"
+    __table_args__ = (Index("idx_memory_revisions_memory", "memory_id", "revision_number"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    memory_id: Mapped[str] = mapped_column(ForeignKey("family_memories.id", ondelete="CASCADE"))
+    revision_number: Mapped[int] = mapped_column(Integer)
+    previous_title: Mapped[str] = mapped_column(String(240))
+    new_title: Mapped[str] = mapped_column(String(240))
+    previous_content: Mapped[str] = mapped_column(Text)
+    new_content: Mapped[str] = mapped_column(Text)
+    modified_by: Mapped[str | None] = mapped_column(ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MemoryChunk(Base):
+    __tablename__ = "memory_chunks"
+    __table_args__ = (Index("idx_memory_chunks_circle_active", "circle_id", "is_active"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"))
+    memory_id: Mapped[str | None] = mapped_column(
+        ForeignKey("family_memories.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    document_id: Mapped[str | None] = mapped_column(
+        ForeignKey("family_documents.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    source_id: Mapped[str | None] = mapped_column(
+        ForeignKey("memory_sources.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    chunk_text: Mapped[str] = mapped_column(Text)
+    canonical_search_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Stored as JSON float list on SQLite (tests); Postgres uses native extensions.vector(768) via raw CAST.
+    embedding: Mapped[list[float] | None] = mapped_column(JSON_DOC, nullable=True)
+    metadata_json: Mapped[dict] = mapped_column(JSON_DOC, default=dict)
+    chunk_index: Mapped[int] = mapped_column(Integer, default=0)
+    page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    timestamp_start: Mapped[float | None] = mapped_column(Float, nullable=True)
+    timestamp_end: Mapped[float | None] = mapped_column(Float, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ChatSession(Base):
+    __tablename__ = "chat_sessions"
+    __table_args__ = (Index("idx_chat_sessions_user_updated", "user_id", "updated_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("profiles.id", ondelete="CASCADE"))
+    circle_id: Mapped[str] = mapped_column(ForeignKey("family_circles.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="New conversation")
+    selected_language: Mapped[str] = mapped_column(String(20), default="en-IN")
+    document_id: Mapped[str | None] = mapped_column(
+        ForeignKey("family_documents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+    __table_args__ = (Index("idx_chat_messages_session_created", "session_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(UUIDString, primary_key=True, default=new_id)
+    session_id: Mapped[str] = mapped_column(ForeignKey("chat_sessions.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(16))  # user | assistant
+    content: Mapped[str] = mapped_column(Text)
+    audio_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    response_metadata: Mapped[dict] = mapped_column(JSON_DOC, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
