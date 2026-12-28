@@ -52,7 +52,7 @@ create table public.user_settings (
   default_outgoing_language text not null default 'en-IN',
   translation_style text not null default 'natural' check (translation_style in ('natural', 'literal')),
   auto_translated_audio boolean not null default true,
-  default_voice text not null default 'anushka',
+  default_voice text not null default '',
   playback_speed numeric(3, 2) not null default 1.00 check (playback_speed between 0.5 and 2.0),
   profile_visibility text not null default 'circle' check (profile_visibility in ('circle', 'admins')),
   notify_new_messages boolean not null default true,

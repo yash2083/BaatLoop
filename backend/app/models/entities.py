@@ -38,7 +38,7 @@ class UserSettings(Base):
     default_outgoing_language: Mapped[str] = mapped_column(String(20), default="en-IN")
     translation_style: Mapped[str] = mapped_column(String(20), default="natural")
     auto_translated_audio: Mapped[bool] = mapped_column(Boolean, default=True)
-    default_voice: Mapped[str] = mapped_column(String(64), default="anushka")
+    default_voice: Mapped[str] = mapped_column(String(64), default="")
     playback_speed: Mapped[float] = mapped_column(Float, default=1.0)
     profile_visibility: Mapped[str] = mapped_column(String(20), default="circle")
     notify_new_messages: Mapped[bool] = mapped_column(Boolean, default=True)

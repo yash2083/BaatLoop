@@ -15,6 +15,9 @@ class TtsResult:
     latency_ms: int
 
 
+_LEGACY_SPEAKERS = frozenset({"anushka", "abhilash", "manisha", "vidya", "arya", "karun", "hitesh"})
+
+
 class TextToSpeechService:
     """Adapter for Bulbul v4 Flash text-to-speech synthesis."""
 
@@ -27,18 +30,23 @@ class TextToSpeechService:
         text: str,
         *,
         target_language: str,
-        speaker: str = "anushka",
+        speaker: str | None = None,
     ) -> TtsResult:
         url = f"{self.settings.sarvam_base_url.rstrip('/')}/text-to-speech"
+        body: dict[str, object] = {
+            "inputs": [text[:1500]],
+            "target_language_code": target_language,
+            "model": self.settings.default_tts_model,
+        }
+        # Only pass speaker when set to a bulbul:v4-flash-compatible voice ID;
+        # omitting it lets Bulbul choose a natural voice for the target language.
+        clean_speaker = (speaker or "").strip()
+        if clean_speaker and clean_speaker.lower() not in _LEGACY_SPEAKERS:
+            body["speaker"] = clean_speaker
         payload, latency_ms = await self.client.request_json(
             "POST",
             url,
-            json_body={
-                "inputs": [text[:1500]],
-                "target_language_code": target_language,
-                "speaker": speaker,
-                "model": self.settings.default_tts_model,
-            },
+            json_body=body,
             action="tts_synthesize",
             model_id=self.settings.default_tts_model,
         )

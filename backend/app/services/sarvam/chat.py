@@ -49,10 +49,11 @@ class ChatModelProvider:
                 retryable=False,
             )
 
+        effective_max_tokens = max(max_tokens, 1600) if chosen == "sarvam-105b" else max_tokens
         body: dict[str, Any] = {
             "model": chosen,
             "messages": messages,
-            "max_tokens": max_tokens,
+            "max_tokens": effective_max_tokens,
             "temperature": 0.4,
         }
         if response_schema is not None:
@@ -69,7 +70,8 @@ class ChatModelProvider:
         choices = payload.get("choices") or []
         content = ""
         if choices:
-            content = str(choices[0].get("message", {}).get("content") or "").strip()
+            msg = choices[0].get("message", {}) or {}
+            content = str(msg.get("content") or "").strip()
         usage = payload.get("usage") or {}
         return ChatResult(
             text=content,
@@ -80,15 +82,17 @@ class ChatModelProvider:
         )
 
     async def suggest_replies(self, message_context: str, recipient_language: str) -> list[str]:
+        # sarvam-105b-conversations answers directly without spending reasoning tokens,
+        # keeping interactive reply drafts fast and low-credit.
         result = await self.generate(
-            model_id=self.settings.default_chat_model,
+            model_id="sarvam-105b-conversations",
             messages=[
                 {
                     "role": "system",
                     "content": (
                         "You help families write warm, brief reply drafts. "
                         "Never infer emotions, mental health, or relationship quality. "
-                        "Return JSON: {\"suggestions\": [\"...\", \"...\", \"...\"]} with 3 short replies."
+                        'Return ONLY valid JSON: {"suggestions": ["...", "...", "..."]} with 3 short replies.'
                     ),
                 },
                 {
@@ -96,7 +100,7 @@ class ChatModelProvider:
                     "content": f"Language: {recipient_language}\nMessage:\n{message_context[:800]}",
                 },
             ],
-            max_tokens=220,
+            max_tokens=240,
         )
         try:
             parsed = json.loads(result.text)

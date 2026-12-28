@@ -24,6 +24,7 @@ MODEL_CATALOG: tuple[ModelSpec, ...] = (
     ModelSpec("glm5.3-flash", "GLM-5.3 Flash", "GLM", "chat", "serverless", "Lightweight drafting & classification."),
     ModelSpec("gemma4", "Gemma 4 31B", "Gemma", "chat", "serverless", "Multimodal photo/invitation experiments."),
     ModelSpec("deepseekv4.1-flash-1017", "DeepSeek V4.1 Flash (1017)", "DeepSeek", "chat", "serverless", "Long-transcript summarization."),
+    ModelSpec("deepseekv4.1-flash-1017-interactive", "DeepSeek V4.1 Flash (Interactive)", "DeepSeek", "chat", "serverless", "Low-latency interactive chat variant."),
     ModelSpec("deepseekv4.1-flash-1214", "DeepSeek V4.1 Flash (1214)", "DeepSeek", "chat", "serverless", "Newer long-context comparison."),
     ModelSpec("deepseekv4-pro", "DeepSeek V4 Pro", "DeepSeek", "chat", "provisioned", "Provisioned throughput long-context option."),
     ModelSpec("kimi-k3.1-pro", "Kimi K3.1 Pro", "Kimi", "chat", "provisioned", "Provisioned throughput multimodal option."),
