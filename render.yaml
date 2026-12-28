@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: baatloop-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: ALLOW_DEV_AUTH
+        value: "false"
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: ENABLE_LIVE_CALLS
+        value: "false"
+      - key: FRONTEND_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SIGNING_SECRET
+        generateValue: true
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: LIVEKIT_TOKEN_TTL_SECONDS
+        value: "3600"
