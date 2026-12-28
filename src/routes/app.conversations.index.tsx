@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Loader2, MessageCircle, Plus, Search, SearchX } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Loader2, MessageCircle, Mic, Plus, Search, SearchX } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ConversationListItem } from "@/components/conversation/ConversationListItem";
@@ -19,9 +19,16 @@ import { cn } from "@/lib/utils";
 import { service } from "@/services";
 import { conversationsQuery, membersQuery } from "@/services/queries";
 
-const FILTERS = ["all", "unread", "voice", "text"] as const;
+const FILTERS = ["all", "unanswered", "mine", "grandparents", "voice", "text"] as const;
 type Filter = (typeof FILTERS)[number];
-const FILTER_LABEL: Record<Filter, string> = { all: "All", unread: "Unread", voice: "Voice", text: "Text" };
+const FILTER_LABEL: Record<Filter, string> = {
+  all: "All",
+  unanswered: "Unanswered",
+  mine: "Involving me",
+  grandparents: "Grandparents",
+  voice: "Voice",
+  text: "Text",
+};
 
 interface ListSearch {
   q?: string;
@@ -75,8 +82,15 @@ function ConversationsPage() {
   });
 
   const needle = q.trim().toLowerCase();
+  const grandparentIds = new Set(
+    members
+      .filter((m) => m.generationLabel === "grandparent" || (m.relationship ?? "").toLowerCase().includes("grand"))
+      .map((m) => m.id),
+  );
   const shown = conversations.filter((c) => {
-    if (filter === "unread" && c.unreadCount === 0) return false;
+    if (filter === "unanswered" && !c.unanswered && c.unreadCount === 0) return false;
+    if (filter === "mine" && !c.memberIds.some((id) => members.find((m) => m.id === id)?.isYou)) return false;
+    if (filter === "grandparents" && !c.memberIds.some((id) => grandparentIds.has(id))) return false;
     if ((filter === "voice" || filter === "text") && c.lastMessage?.type !== filter) return false;
     if (!needle) return true;
     return (
@@ -99,10 +113,18 @@ function ConversationsPage() {
     });
 
   const newButton = (
-    <Button onClick={() => setCreating(true)}>
-      <Plus aria-hidden="true" />
-      New conversation
-    </Button>
+    <div className="flex items-center gap-2">
+      <Button asChild variant="outline" className="lg:hidden">
+        <Link to="/app/record">
+          <Mic aria-hidden="true" />
+          Record
+        </Link>
+      </Button>
+      <Button onClick={() => setCreating(true)}>
+        <Plus aria-hidden="true" />
+        New conversation
+      </Button>
+    </div>
   );
 
   return (

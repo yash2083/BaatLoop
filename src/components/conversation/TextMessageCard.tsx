@@ -12,6 +12,7 @@ import { service } from "@/services";
 import type { ConversationMessage, LanguageCode } from "@/types";
 import { AudioPlayer } from "./AudioPlayer";
 import { GenerateAudioButton, OnDemandTranslateControl } from "./OnDemandTranslateControl";
+import { ReactionBar } from "./ReactionBar";
 import { TranslationPanel } from "./TranslationPanel";
 
 export function TextMessageCard({
@@ -146,7 +147,7 @@ export function TextMessageCard({
         ) : null}
       </div>
 
-      <footer className="mt-2 flex flex-wrap items-center gap-1">
+      <footer className="mt-2 flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" className="h-11 text-ink" onClick={() => onReply(message)}>
           <Reply aria-hidden="true" />
           Reply
@@ -158,6 +159,11 @@ export function TextMessageCard({
             setSelectedLang(lang);
             setOpen(true);
           }}
+        />
+        <ReactionBar
+          messageId={message.id}
+          conversationId={message.conversationId}
+          {...(message.reactions ? { reactions: message.reactions } : {})}
         />
       </footer>
     </article>

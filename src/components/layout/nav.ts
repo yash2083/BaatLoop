@@ -1,19 +1,22 @@
-import { BookOpen, CalendarHeart, Home, MessageCircle, Users } from "lucide-react";
+import { BookOpen, Compass, Home, MessageCircle, Sparkles, Users } from "lucide-react";
 
 export const MAIN_NAV = [
   { to: "/app/home", label: "Home", icon: Home },
   { to: "/app/conversations", label: "Conversations", icon: MessageCircle },
-  { to: "/app/family", label: "Family", icon: Users },
-  { to: "/app/challenge", label: "Reconnect Challenge", icon: CalendarHeart },
+  { to: "/app/quests", label: "Family Quests", icon: Compass },
+  { to: "/app/three-generations", label: "Three Generations", icon: Sparkles },
+  { to: "/app/family", label: "Family Circle", icon: Users },
   { to: "/app/library", label: "Family Library", icon: BookOpen },
 ] as const;
 
 const TITLES: [string, string][] = [
   ["/app/home", "Home"],
   ["/app/conversations", "Conversations"],
+  ["/app/quests", "Family Quests"],
+  ["/app/three-generations", "Three Generations"],
   ["/app/record", "Record a message"],
-  ["/app/family", "Family"],
-  ["/app/challenge", "Reconnect Challenge"],
+  ["/app/family", "Family Circle"],
+  ["/app/challenge", "7-Day Challenge"],
   ["/app/library", "Family Library"],
   ["/app/settings", "Settings"],
   ["/app/admin", "Circle admin"],

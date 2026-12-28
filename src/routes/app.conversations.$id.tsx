@@ -1,9 +1,11 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Info, Mic, MoreHorizontal, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { MessageComposer } from "@/components/conversation/MessageComposer";
 import { MessageThread } from "@/components/conversation/MessageThread";
+import { RelayAssistBar } from "@/components/conversation/RelayAssistBar";
 import { FamilyAvatar, FamilyAvatarGroup } from "@/components/family/FamilyAvatar";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { RouteError, RouteNotFound, RoutePending } from "@/components/feedback/RouteStates";
@@ -17,7 +19,8 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { languageName } from "@/lib/languages";
 import { pageMeta } from "@/lib/seo";
-import { DEMO_MODE } from "@/services";
+import { DEMO_MODE, service } from "@/services";
+import { friendlyError } from "@/lib/api/client";
 import { conversationQuery, membersQuery, messagesQuery, profileQuery, settingsQuery } from "@/services/queries";
 import type { ConversationMessage, FamilyMember } from "@/types";
 
@@ -63,6 +66,8 @@ function MemberList({ members }: { members: FamilyMember[] }) {
 
 function ConversationPage() {
   const { id } = Route.useParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data: conversation } = useSuspenseQuery(conversationQuery(id));
   const { data: messages } = useSuspenseQuery(messagesQuery(id));
   const { data: profile } = useSuspenseQuery(profileQuery());
@@ -72,6 +77,22 @@ function ConversationPage() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   const count = messages.length;
+
+  const startThreeGen = useMutation({
+    mutationFn: () =>
+      service.createThreeGenActivity(conversation?.circleId ?? "", {
+        question: `What does “${conversation?.title ?? "this memory"}” mean to you?`,
+        category: "custom",
+        sourceConversationId: id,
+        allowPartialComparison: true,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["three-generations"] });
+      toast.success("Created Three Generations activity from this conversation");
+      void navigate({ to: "/app/three-generations" });
+    },
+    onError: (err) => toast.error("Could not create activity", { description: friendlyError(err) }),
+  });
 
   // Keep the newest message in view when the thread opens or grows.
   useEffect(() => {
@@ -126,6 +147,11 @@ function ConversationPage() {
         </header>
 
         <div className="flex-1 px-4 py-4 lg:px-0">
+          <RelayAssistBar
+            conversationId={conversation.id}
+            conversationTitle={conversation.title}
+            onStartThreeGen={() => startThreeGen.mutate()}
+          />
           {DEMO_MODE ? (
             <p className="mb-3 rounded-xl bg-ochre-soft px-3.5 py-2.5 text-sm text-ink" role="note">
               Sample conversation. Audio is silent and new messages get sample transcripts and translations.

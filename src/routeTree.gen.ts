@@ -19,8 +19,10 @@ import { Route as AppChallengeRouteImport } from './routes/app.challenge'
 import { Route as AppFamilyRouteImport } from './routes/app.family'
 import { Route as AppHomeRouteImport } from './routes/app.home'
 import { Route as AppLibraryRouteImport } from './routes/app.library'
+import { Route as AppQuestsRouteImport } from './routes/app.quests'
 import { Route as AppRecordRouteImport } from './routes/app.record'
 import { Route as AppSettingsRouteImport } from './routes/app.settings'
+import { Route as AppThreeGenerationsRouteImport } from './routes/app.three-generations'
 import { Route as DevModelLabRouteImport } from './routes/dev/model-lab'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
 import { Route as AppCallsCallIdRouteImport } from './routes/app.calls.$callId'
@@ -77,6 +79,11 @@ const AppLibraryRoute = AppLibraryRouteImport.update({
   path: '/library',
   getParentRoute: () => AppRoute,
 } as any)
+const AppQuestsRoute = AppQuestsRouteImport.update({
+  id: '/quests',
+  path: '/quests',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRecordRoute = AppRecordRouteImport.update({
   id: '/record',
   path: '/record',
@@ -85,6 +92,11 @@ const AppRecordRoute = AppRecordRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppThreeGenerationsRoute = AppThreeGenerationsRouteImport.update({
+  id: '/three-generations',
+  path: '/three-generations',
   getParentRoute: () => AppRoute,
 } as any)
 const DevModelLabRoute = DevModelLabRouteImport.update({
@@ -123,8 +135,10 @@ export interface FileRoutesByFullPath {
   '/app/family': typeof AppFamilyRoute
   '/app/home': typeof AppHomeRoute
   '/app/library': typeof AppLibraryRoute
+  '/app/quests': typeof AppQuestsRoute
   '/app/record': typeof AppRecordRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/three-generations': typeof AppThreeGenerationsRoute
   '/dev/model-lab': typeof DevModelLabRoute
   '/invite/$token': typeof InviteTokenRoute
   '/app/': typeof AppIndexRoute
@@ -141,8 +155,10 @@ export interface FileRoutesByTo {
   '/app/family': typeof AppFamilyRoute
   '/app/home': typeof AppHomeRoute
   '/app/library': typeof AppLibraryRoute
+  '/app/quests': typeof AppQuestsRoute
   '/app/record': typeof AppRecordRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/three-generations': typeof AppThreeGenerationsRoute
   '/dev/model-lab': typeof DevModelLabRoute
   '/invite/$token': typeof InviteTokenRoute
   '/app': typeof AppIndexRoute
@@ -161,8 +177,10 @@ export interface FileRoutesById {
   '/app/family': typeof AppFamilyRoute
   '/app/home': typeof AppHomeRoute
   '/app/library': typeof AppLibraryRoute
+  '/app/quests': typeof AppQuestsRoute
   '/app/record': typeof AppRecordRoute
   '/app/settings': typeof AppSettingsRoute
+  '/app/three-generations': typeof AppThreeGenerationsRoute
   '/dev/model-lab': typeof DevModelLabRoute
   '/invite/$token': typeof InviteTokenRoute
   '/app/': typeof AppIndexRoute
@@ -182,8 +200,10 @@ export interface FileRouteTypes {
     | '/app/family'
     | '/app/home'
     | '/app/library'
+    | '/app/quests'
     | '/app/record'
     | '/app/settings'
+    | '/app/three-generations'
     | '/dev/model-lab'
     | '/invite/$token'
     | '/app/'
@@ -200,8 +220,10 @@ export interface FileRouteTypes {
     | '/app/family'
     | '/app/home'
     | '/app/library'
+    | '/app/quests'
     | '/app/record'
     | '/app/settings'
+    | '/app/three-generations'
     | '/dev/model-lab'
     | '/invite/$token'
     | '/app'
@@ -219,8 +241,10 @@ export interface FileRouteTypes {
     | '/app/family'
     | '/app/home'
     | '/app/library'
+    | '/app/quests'
     | '/app/record'
     | '/app/settings'
+    | '/app/three-generations'
     | '/dev/model-lab'
     | '/invite/$token'
     | '/app/'
@@ -310,6 +334,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLibraryRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/quests': {
+      id: '/app/quests'
+      path: '/quests'
+      fullPath: '/app/quests'
+      preLoaderRoute: typeof AppQuestsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/record': {
       id: '/app/record'
       path: '/record'
@@ -322,6 +353,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/app/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/three-generations': {
+      id: '/app/three-generations'
+      path: '/three-generations'
+      fullPath: '/app/three-generations'
+      preLoaderRoute: typeof AppThreeGenerationsRouteImport
       parentRoute: typeof AppRoute
     }
     '/dev/model-lab': {
@@ -368,8 +406,10 @@ interface AppRouteChildren {
   AppFamilyRoute: typeof AppFamilyRoute
   AppHomeRoute: typeof AppHomeRoute
   AppLibraryRoute: typeof AppLibraryRoute
+  AppQuestsRoute: typeof AppQuestsRoute
   AppRecordRoute: typeof AppRecordRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppThreeGenerationsRoute: typeof AppThreeGenerationsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppCallsCallIdRoute: typeof AppCallsCallIdRoute
   AppConversationsIdRoute: typeof AppConversationsIdRoute
@@ -382,8 +422,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppFamilyRoute: AppFamilyRoute,
   AppHomeRoute: AppHomeRoute,
   AppLibraryRoute: AppLibraryRoute,
+  AppQuestsRoute: AppQuestsRoute,
   AppRecordRoute: AppRecordRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppThreeGenerationsRoute: AppThreeGenerationsRoute,
   AppIndexRoute: AppIndexRoute,
   AppCallsCallIdRoute: AppCallsCallIdRoute,
   AppConversationsIdRoute: AppConversationsIdRoute,

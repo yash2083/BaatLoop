@@ -101,6 +101,52 @@ export function ExtractedFieldsReview({ document, onDone }: { document: FamilyDo
         ) : null}
       </div>
 
+      {document.parsedText ? (
+        <section className="rounded-xl border border-border bg-surface-warm p-3.5" aria-label="Use this document in BaatLoop">
+          <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">Turn this story into</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="bg-card"
+              onClick={() => {
+                service
+                  .createQuest(document.circleId, {
+                    title: `Story behind ${document.name.slice(0, 60)}`,
+                    description: (document.parsedText ?? "").slice(0, 260),
+                    category: "family_traditions",
+                    questType: "group",
+                    difficulty: "medium",
+                  })
+                  .then(() => toast.success("Created a Family Quest from this document"))
+                  .catch((err) => toast.error("Could not create quest", { description: friendlyError(err) }));
+              }}
+            >
+              Family Quest
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="bg-card"
+              onClick={() => {
+                service
+                  .createThreeGenActivity(document.circleId, {
+                    question: `What memory does “${document.extracted?.eventName || document.name}” bring back for you?`,
+                    category: "family_traditions",
+                    allowPartialComparison: true,
+                  })
+                  .then(() => toast.success("Created a Three Generations activity"))
+                  .catch((err) => toast.error("Could not create activity", { description: friendlyError(err) }));
+              }}
+            >
+              Three Generations
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

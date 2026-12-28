@@ -1,4 +1,4 @@
-import { Headphones, Heart, Mic, Reply, RotateCw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Headphones, Mic, Reply, RotateCw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
@@ -14,6 +14,7 @@ import type { ConversationMessage, LanguageCode } from "@/types";
 import { AudioPlayer } from "./AudioPlayer";
 import { GenerateAudioButton, OnDemandTranslateControl } from "./OnDemandTranslateControl";
 import { ProcessingStatus } from "./ProcessingStatus";
+import { ReactionBar } from "./ReactionBar";
 import { TranscriptDisclosure } from "./TranscriptDisclosure";
 import { TranslationPanel } from "./TranslationPanel";
 
@@ -36,7 +37,6 @@ export function VoiceMessageCard({
 }) {
   const [variant, setVariant] = useState<"original" | "translated">("original");
   const [selectedLang, setSelectedLang] = useState<LanguageCode | null>(null);
-  const [liked, setLiked] = useState(false);
   const [flaggedLangs, setFlaggedLangs] = useState<string[]>([]);
 
   const source = languageName(message.sourceLanguage);
@@ -223,7 +223,7 @@ export function VoiceMessageCard({
         ) : null}
       </div>
 
-      <footer className="mt-3 flex flex-wrap items-center gap-1">
+      <footer className="mt-3 flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" className="h-11 text-ink" onClick={() => onReply(message)}>
           <Reply aria-hidden="true" />
           Reply
@@ -233,16 +233,11 @@ export function VoiceMessageCard({
           defaultTarget={viewerLanguage}
           onTranslated={(lang) => setSelectedLang(lang)}
         />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-pressed={liked}
-          aria-label={liked ? "Remove heart" : "Send a heart"}
-          onClick={() => setLiked((v) => !v)}
-          className={cn(liked ? "text-primary" : "text-ink-soft")}
-        >
-          <Heart className={cn(liked && "fill-current")} aria-hidden="true" />
-        </Button>
+        <ReactionBar
+          messageId={message.id}
+          conversationId={message.conversationId}
+          {...(message.reactions ? { reactions: message.reactions } : {})}
+        />
       </footer>
     </article>
   );

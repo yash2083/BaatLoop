@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { BookOpenText, CalendarHeart, Loader2, Mic, RefreshCw, Sparkles, UserPlus, Users } from "lucide-react";
+import { BookOpenText, CalendarHeart, Compass, Loader2, Mic, RefreshCw, Sparkles, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { ChallengeProgress } from "@/components/challenge/ChallengeProgress";
 import { ConversationListItem } from "@/components/conversation/ConversationListItem";
@@ -16,7 +16,15 @@ import { useActiveCircle } from "@/hooks/use-circle";
 import { formatWhen, greetingFor } from "@/lib/format";
 import { pageMeta } from "@/lib/seo";
 import { service } from "@/services";
-import { challengeQuery, conversationsQuery, membersQuery, profileQuery, promptQuery } from "@/services/queries";
+import {
+  challengeQuery,
+  conversationsQuery,
+  membersQuery,
+  profileQuery,
+  promptQuery,
+  questsDashboardQuery,
+  threeGenActivitiesQuery,
+} from "@/services/queries";
 
 function RecapBody({ text }: { text: string }) {
   const lines = text
@@ -59,6 +67,8 @@ function HomePage() {
   const { data: members } = useSuspenseQuery(membersQuery(circleId));
   const { data: conversations } = useSuspenseQuery(conversationsQuery(circleId));
   const { data: challenge } = useSuspenseQuery(challengeQuery(circleId));
+  const questsDash = useQuery({ ...questsDashboardQuery(circleId), enabled: Boolean(circleId) });
+  const threeGenList = useQuery({ ...threeGenActivitiesQuery(circleId), enabled: Boolean(circleId) });
   const [promptIndex, setPromptIndex] = useState(0);
   const prompt = useQuery({ ...promptQuery(circleId, promptIndex), placeholderData: keepPreviousData });
   const aiPrompt = useMutation({ mutationFn: () => service.generateDailyPrompt(circleId) });
@@ -245,6 +255,47 @@ function HomePage() {
             )}
             <Button asChild variant="outline" className="mt-4 w-full">
               <Link to="/app/family">See everyone</Link>
+            </Button>
+          </section>
+
+          <section className="card-surface p-4 sm:p-5" aria-labelledby="quests-home-title">
+            <h2 id="quests-home-title" className="flex items-center gap-2 text-lg font-bold text-ink">
+              <Compass className="size-4 text-terracotta-dark" aria-hidden="true" />
+              Family Quests
+            </h2>
+            <p className="tabular mt-1 text-sm text-muted-foreground">
+              {questsDash.data
+                ? `${questsDash.data.collectivePoints} family points · ${questsDash.data.completedCount} completed · ${questsDash.data.weeklyStreak} wk streak`
+                : "Daily and weekly activities that bring stories out."}
+            </p>
+            {questsDash.data && questsDash.data.quests[0] ? (
+              <p className="mt-3 rounded-xl bg-surface-warm p-3 text-sm font-medium text-ink">
+                Next: {questsDash.data.quests[0].title}
+              </p>
+            ) : null}
+            <Button asChild variant="soft" className="mt-4 w-full">
+              <Link to="/app/quests">Explore Family Quests</Link>
+            </Button>
+          </section>
+
+          <section className="card-surface p-4 sm:p-5" aria-labelledby="threegen-home-title">
+            <h2 id="threegen-home-title" className="flex items-center gap-2 text-lg font-bold text-ink">
+              <Sparkles className="size-4 text-sage-deep" aria-hidden="true" />
+              Three Generations
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              One question. Three perspectives — compare answers across your family in every language.
+            </p>
+            {threeGenList.data && threeGenList.data[0] ? (
+              <p className="mt-3 rounded-xl bg-sage-soft p-3 text-sm font-medium text-ink">
+                “{threeGenList.data[0].question}”
+                <span className="mt-1 block text-xs text-sage-deep">
+                  {threeGenList.data[0].responses.length}/{Math.max(1, threeGenList.data[0].participants.length)} answered
+                </span>
+              </p>
+            ) : null}
+            <Button asChild variant="outline" className="mt-4 w-full">
+              <Link to="/app/three-generations">Open Three Generations</Link>
             </Button>
           </section>
 

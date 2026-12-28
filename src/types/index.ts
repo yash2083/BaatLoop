@@ -50,12 +50,15 @@ export interface FamilyMemberCallSettingsPatch {
   allowRecording?: boolean;
 }
 
+export type GenerationLabel = "grandparent" | "parent" | "young_adult" | "child" | "other";
+
 export interface FamilyMember {
   id: string;
   memberRecordId?: string | null;
   displayName: string;
   avatarUrl?: string | null;
   relationship?: string | null;
+  generationLabel?: GenerationLabel | null;
   preferredLanguage: LanguageCode;
   role: CircleRole;
   lastActiveAt: string;
@@ -92,6 +95,12 @@ export interface MessageTranslation {
 
 export type FailedStep = "transcript" | "translation" | "audio";
 
+export interface MessageReaction {
+  emoji: string;
+  count: number;
+  reactedByMe: boolean;
+}
+
 export interface ConversationMessage {
   id: string;
   conversationId: string;
@@ -104,6 +113,7 @@ export interface ConversationMessage {
   originalTranscript?: string | null;
   sourceLanguage?: LanguageCode | null;
   translations: MessageTranslation[];
+  reactions?: MessageReaction[];
   processingStatus: MessageProcessingStatus;
   failedSteps?: FailedStep[];
   createdAt: string;
@@ -113,7 +123,12 @@ export interface Conversation {
   id: string;
   circleId: string;
   title: string;
+  conversationType?: string;
+  status?: string;
+  linkedQuestId?: string | null;
+  linkedActivityId?: string | null;
   memberIds: string[];
+  languages?: LanguageCode[];
   lastMessage: {
     senderName: string;
     snippet: string;
@@ -121,6 +136,7 @@ export interface Conversation {
     createdAt: string;
   } | null;
   unreadCount: number;
+  unanswered?: boolean;
 }
 
 export interface DailyPrompt {
@@ -367,4 +383,161 @@ export interface VoiceCall {
   initiatedAt: string;
   completedAt?: string | null;
   createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// BaatLoop v3.0: Relay Follow-ups, Family Quests, Three Generations
+// ---------------------------------------------------------------------------
+export interface FollowUpSuggestion {
+  suggestions: string[];
+  bestPick: string;
+  modelId: string;
+  rankedBy: string;
+}
+
+export interface PassSuggestion {
+  suggestedMemberId?: string | null;
+  suggestedMemberName?: string | null;
+  relationship?: string | null;
+  reason: string;
+  suggestedMessage?: string | null;
+  modelId: string;
+}
+
+export type QuestCategory =
+  | "childhood_stories"
+  | "family_traditions"
+  | "daily_connection"
+  | "generational_learning"
+  | "family_trivia"
+  | "creativity_activities";
+export type QuestType = "daily" | "weekly" | "group" | "individual";
+export type QuestDifficulty = "easy" | "medium" | "deep";
+
+export interface QuestParticipant {
+  userId: string;
+  displayName: string;
+  participationStatus: string;
+  completionStatus: string;
+  pointsEarned: number;
+  completedAt?: string | null;
+}
+
+export interface QuestResponse {
+  id: string;
+  userId: string;
+  senderName: string;
+  textResponse?: string | null;
+  audioUrl?: string | null;
+  durationSec?: number | null;
+  transcript?: string | null;
+  languageCode: LanguageCode;
+  linkedConversationId?: string | null;
+  createdAt: string;
+}
+
+export interface FamilyQuest {
+  id: string;
+  circleId: string;
+  title: string;
+  description: string;
+  category: QuestCategory;
+  instructions: string[];
+  difficulty: QuestDifficulty;
+  questType: QuestType;
+  status: string;
+  dueDate?: string | null;
+  pointsReward: number;
+  aiGenerated: boolean;
+  createdByModel?: string | null;
+  sourceConversationId?: string | null;
+  sourceActivityId?: string | null;
+  participants: QuestParticipant[];
+  responses: QuestResponse[];
+  myStatus: string;
+  createdAt: string;
+}
+
+export interface QuestsDashboard {
+  quests: FamilyQuest[];
+  collectivePoints: number;
+  completedCount: number;
+  weeklyStreak: number;
+  badges: string[];
+}
+
+export type ThreeGenCategory =
+  | "childhood_memories"
+  | "love_relationships"
+  | "career_ambitions"
+  | "happiness_and_life"
+  | "family_traditions"
+  | "technology_society"
+  | "parenting_education"
+  | "festivals_celebrations"
+  | "life_lessons"
+  | "dreams_aspirations"
+  | "custom";
+
+export interface GenerationParticipant {
+  userId: string;
+  displayName: string;
+  relationship?: string | null;
+  generationLabel?: GenerationLabel | null;
+  preferredLanguage: LanguageCode;
+  responseStatus: string;
+}
+
+export interface GenerationResponse {
+  id: string;
+  userId: string;
+  displayName: string;
+  relationship?: string | null;
+  generationLabel?: GenerationLabel | null;
+  responseText?: string | null;
+  originalAudioUrl?: string | null;
+  durationSec?: number | null;
+  transcript?: string | null;
+  originalLanguage: LanguageCode;
+  translatedText?: string | null;
+  createdAt: string;
+}
+
+export interface PerspectiveComparison {
+  sharedThemes: string[];
+  differences: string[];
+  highlights: string[];
+  summary: string;
+  suggestedFollowupQuestion?: string | null;
+  modelId: string;
+  generatedAt: string;
+}
+
+export interface FamilyRoundtable {
+  id: string;
+  title: string;
+  script: string;
+  narrationAudioUrl?: string | null;
+  narrationLanguage: LanguageCode;
+  narrationDurationSec?: number | null;
+  ttsModel?: string | null;
+  status: string;
+  nextQuestSuggestion?: string | null;
+  createdAt: string;
+}
+
+export interface ThreeGenActivity {
+  id: string;
+  circleId: string;
+  question: string;
+  category: ThreeGenCategory;
+  status: string;
+  allowPartialComparison: boolean;
+  sourceConversationId?: string | null;
+  participants: GenerationParticipant[];
+  responses: GenerationResponse[];
+  comparison?: PerspectiveComparison | null;
+  roundtable?: FamilyRoundtable | null;
+  createdAt: string;
+  completedAt?: string | null;
 }

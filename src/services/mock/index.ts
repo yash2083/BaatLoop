@@ -200,6 +200,14 @@ export const mockService: BaatLoopService = {
     const member = getDb().members[circleId]?.find((m) => m.id === memberId);
     if (member) member.role = role;
   },
+  async updateMemberProfileMeta(circleId, memberId, patch) {
+    await delay(150);
+    const member = getDb().members[circleId]?.find((m) => m.id === memberId);
+    if (member) {
+      if (patch.relationship !== undefined) member.relationship = patch.relationship;
+      if (patch.generationLabel !== undefined) member.generationLabel = patch.generationLabel;
+    }
+  },
   async removeMember(circleId, memberId) {
     await delay();
     const db = getDb();
@@ -291,6 +299,33 @@ export const mockService: BaatLoopService = {
     if (found) found.unreadCount = 0;
     return found ? clone(found) : null;
   },
+  async suggestFollowUps() {
+    await delay(250);
+    return {
+      suggestions: [
+        "What was your favourite part of that day?",
+        "Who else in the family remembers that moment?",
+      ],
+      bestPick: "What was your favourite part of that day?",
+      modelId: "sample",
+      rankedBy: "sample",
+    };
+  },
+  async suggestPassMember() {
+    await delay(250);
+    return {
+      suggestedMemberId: null,
+      reason: "Connect the backend to get AI-powered Pass the Conversation suggestions.",
+      modelId: "sample",
+    };
+  },
+  async addConversationParticipant(conversationId, userId) {
+    await delay(200);
+    const found = getDb().conversations.find((c) => c.id === conversationId);
+    if (!found) throw new Error("Conversation not found");
+    if (!found.memberIds.includes(userId)) found.memberIds.push(userId);
+    return clone(found);
+  },
   async listMessages(conversationId) {
     await delay(200);
     const list = getDb().messages[conversationId] ?? [];
@@ -303,6 +338,10 @@ export const mockService: BaatLoopService = {
     return clone(list).map((m) =>
       m.sender.id === YOU_ID ? { ...m, sender: { ...m.sender, displayName: me.displayName } } : m,
     );
+  },
+  async toggleReaction(_messageId, reaction) {
+    await delay(100);
+    return [{ emoji: reaction, count: 1, reactedByMe: true }];
   },
   async sendTextMessage(conversationId, text, attachmentName) {
     await delay(350);
@@ -635,6 +674,97 @@ export const mockService: BaatLoopService = {
   },
   async deleteVoiceCallContent() {
     throw new Error("Live calling is disabled in demo mode.");
+  },
+
+  async getQuestsDashboard() {
+    await delay(150);
+    return { quests: [], collectivePoints: 0, completedCount: 0, weeklyStreak: 0, badges: [] };
+  },
+  async createQuest(circleId, input) {
+    await delay(200);
+    return {
+      id: id("quest"),
+      circleId,
+      title: input.title,
+      description: input.description ?? "",
+      category: input.category,
+      instructions: input.instructions ?? ["Share a short response."],
+      difficulty: input.difficulty,
+      questType: input.questType,
+      status: "active",
+      pointsReward: input.pointsReward ?? 20,
+      aiGenerated: false,
+      participants: [],
+      responses: [],
+      myStatus: "pending",
+      createdAt: new Date().toISOString(),
+    };
+  },
+  async generateQuest(circleId, input) {
+    await delay(300);
+    return {
+      id: id("quest"),
+      circleId,
+      title: "Ask about a favourite childhood festival",
+      description: "Sample quest — connect the FastAPI backend for live Sarvam 105B generation.",
+      category: input.category ?? "family_traditions",
+      instructions: ["Send a voice message.", "Listen to their reply.", "Ask one follow-up."],
+      difficulty: input.difficulty,
+      questType: input.questType,
+      status: "active",
+      pointsReward: 20,
+      aiGenerated: true,
+      participants: [],
+      responses: [],
+      myStatus: "pending",
+      createdAt: new Date().toISOString(),
+    };
+  },
+  async joinQuest(questId) {
+    throw new Error(`Demo mode: quest ${questId} unavailable.`);
+  },
+  async submitQuestResponse(questId) {
+    throw new Error(`Demo mode: quest ${questId} unavailable.`);
+  },
+  async startConversationFromQuest(questId) {
+    return mockService.createConversation(getDb().circles[0]?.id ?? "", `Quest ${questId}`);
+  },
+
+  async listThreeGenActivities() {
+    await delay(150);
+    return [];
+  },
+  async createThreeGenActivity(circleId, input) {
+    await delay(200);
+    return {
+      id: id("tg"),
+      circleId,
+      question: input.question,
+      category: input.category,
+      status: "collecting",
+      allowPartialComparison: input.allowPartialComparison ?? true,
+      participants: [],
+      responses: [],
+      createdAt: new Date().toISOString(),
+    };
+  },
+  async getThreeGenActivity() {
+    throw new Error("Connect the backend for live Three Generations activities.");
+  },
+  async submitThreeGenResponse() {
+    throw new Error("Connect the backend for live Three Generations responses.");
+  },
+  async compareThreeGenActivity() {
+    throw new Error("Connect the backend for live Perspective Map comparisons.");
+  },
+  async createFamilyRoundtable() {
+    throw new Error("Connect the backend for live Family Roundtable narration.");
+  },
+  async createQuestFromActivity() {
+    throw new Error("Connect the backend for live quest creation.");
+  },
+  async continueActivityInConversation(activityId) {
+    return mockService.createConversation(getDb().circles[0]?.id ?? "", `Three Gen ${activityId}`);
   },
 
   async listModels() {

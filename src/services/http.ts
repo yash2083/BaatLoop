@@ -3,7 +3,7 @@
  * Used automatically once VITE_API_BASE_URL is set.
  */
 import { apiRequest, apiUpload, resolveApiUrl } from "@/lib/api/client";
-import type { AudioVariantResult, ConversationMessage } from "@/types";
+import type { AudioVariantResult, ConversationMessage, FamilyQuest, ThreeGenActivity } from "@/types";
 import type { BaatLoopService } from "./types";
 
 const V1 = "/api/v1";
@@ -12,6 +12,23 @@ function newIdempotencyKey(): string {
   return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function hydrateQuestUrls(q: FamilyQuest): FamilyQuest {
+  return {
+    ...q,
+    responses: q.responses.map((r) => ({ ...r, audioUrl: resolveApiUrl(r.audioUrl) })),
+  };
+}
+
+function hydrateThreeGenUrls(a: ThreeGenActivity): ThreeGenActivity {
+  return {
+    ...a,
+    responses: a.responses.map((r) => ({ ...r, originalAudioUrl: resolveApiUrl(r.originalAudioUrl) })),
+    roundtable: a.roundtable
+      ? { ...a.roundtable, narrationAudioUrl: resolveApiUrl(a.roundtable.narrationAudioUrl) }
+      : null,
+  };
 }
 
 function hydrateMessageUrls(msg: ConversationMessage): ConversationMessage {
@@ -35,6 +52,8 @@ export const httpService: BaatLoopService = {
   listMembers: (circleId) => apiRequest(`${V1}/circles/${circleId}/members`),
   setMemberRole: (circleId, memberId, role) =>
     apiRequest(`${V1}/circles/${circleId}/members/${memberId}`, { method: "PATCH", body: { role } }),
+  updateMemberProfileMeta: (circleId, memberId, patch) =>
+    apiRequest(`${V1}/circles/${circleId}/members/${memberId}/profile`, { method: "PATCH", body: patch }),
   removeMember: (circleId, memberId) =>
     apiRequest(`${V1}/circles/${circleId}/members/${memberId}`, { method: "DELETE" }),
   getAdminSettings: (circleId) => apiRequest(`${V1}/circles/${circleId}/settings`),
@@ -48,14 +67,25 @@ export const httpService: BaatLoopService = {
   getInvitePreview: (token) => apiRequest(`${V1}/invites/${encodeURIComponent(token)}`),
   acceptInvite: (token) => apiRequest(`${V1}/invites/${encodeURIComponent(token)}/accept`, { method: "POST" }),
 
-  listConversations: (circleId) => apiRequest(`${V1}/circles/${circleId}/conversations`),
-  createConversation: (circleId, title) =>
-    apiRequest(`${V1}/circles/${circleId}/conversations`, { method: "POST", body: { title } }),
+  listConversations: (circleId, filter) =>
+    apiRequest(`${V1}/circles/${circleId}/conversations${filter ? `?filter=${encodeURIComponent(filter)}` : ""}`),
+  createConversation: (circleId, title, opts) =>
+    apiRequest(`${V1}/circles/${circleId}/conversations`, {
+      method: "POST",
+      body: { title, conversationType: opts?.conversationType ?? "relay", initialPrompt: opts?.initialPrompt ?? null },
+    }),
   getConversation: (conversationId) => apiRequest(`${V1}/conversations/${conversationId}`),
+  suggestFollowUps: (conversationId) => apiRequest(`${V1}/conversations/${conversationId}/follow-ups`, { method: "POST" }),
+  suggestPassMember: (conversationId) =>
+    apiRequest(`${V1}/conversations/${conversationId}/pass-suggestion`, { method: "POST" }),
+  addConversationParticipant: (conversationId, userId) =>
+    apiRequest(`${V1}/conversations/${conversationId}/participants`, { method: "POST", body: { userId } }),
   listMessages: async (conversationId) => {
     const rows = await apiRequest<ConversationMessage[]>(`${V1}/conversations/${conversationId}/messages`);
     return rows.map(hydrateMessageUrls);
   },
+  toggleReaction: (messageId, reaction) =>
+    apiRequest(`${V1}/messages/${messageId}/reactions`, { method: "POST", body: { reaction } }),
   sendTextMessage: async (conversationId, text, attachmentName) => {
     const msg = await apiRequest<ConversationMessage>(`${V1}/conversations/${conversationId}/messages/text`, {
       method: "POST",
@@ -159,6 +189,73 @@ export const httpService: BaatLoopService = {
   getVoiceCall: (callId) => apiRequest(`${V1}/voice-calls/${callId}`),
   cancelVoiceCall: (callId) => apiRequest(`${V1}/voice-calls/${callId}/cancel`, { method: "POST" }),
   deleteVoiceCallContent: (callId) => apiRequest(`${V1}/voice-calls/${callId}/content`, { method: "DELETE" }),
+
+  getQuestsDashboard: async (circleId, opts) => {
+    const q = new URLSearchParams();
+    if (opts?.questType) q.set("questType", opts.questType);
+    if (opts?.category) q.set("category", opts.category);
+    const qs = q.toString() ? `?${q.toString()}` : "";
+    const res = await apiRequest<{
+      quests: FamilyQuest[];
+      collectivePoints: number;
+      completedCount: number;
+      weeklyStreak: number;
+      badges: string[];
+    }>(`${V1}/circles/${circleId}/quests${qs}`);
+    return { ...res, quests: res.quests.map(hydrateQuestUrls) };
+  },
+  createQuest: async (circleId, input) =>
+    hydrateQuestUrls(await apiRequest<FamilyQuest>(`${V1}/circles/${circleId}/quests`, { method: "POST", body: input })),
+  generateQuest: async (circleId, input) =>
+    hydrateQuestUrls(
+      await apiRequest<FamilyQuest>(`${V1}/circles/${circleId}/quests/generate`, { method: "POST", body: input }),
+    ),
+  joinQuest: async (questId) =>
+    hydrateQuestUrls(await apiRequest<FamilyQuest>(`${V1}/quests/${questId}/join`, { method: "POST" })),
+  submitQuestResponse: async (questId, input) => {
+    const form = new FormData();
+    if (input.textResponse) form.append("textResponse", input.textResponse);
+    if (input.audio) form.append("audio", input.audio, "quest-voice.webm");
+    form.append("durationSec", String(Math.round(input.durationSec ?? 0)));
+    return hydrateQuestUrls(await apiUpload<FamilyQuest>(`${V1}/quests/${questId}/responses`, form));
+  },
+  startConversationFromQuest: (questId) =>
+    apiRequest(`${V1}/quests/${questId}/start-conversation`, { method: "POST" }),
+
+  listThreeGenActivities: async (circleId) => {
+    const rows = await apiRequest<ThreeGenActivity[]>(`${V1}/circles/${circleId}/three-generations`);
+    return rows.map(hydrateThreeGenUrls);
+  },
+  createThreeGenActivity: async (circleId, input) =>
+    hydrateThreeGenUrls(
+      await apiRequest<ThreeGenActivity>(`${V1}/circles/${circleId}/three-generations`, { method: "POST", body: input }),
+    ),
+  getThreeGenActivity: async (activityId) =>
+    hydrateThreeGenUrls(await apiRequest<ThreeGenActivity>(`${V1}/three-generations/${activityId}`)),
+  submitThreeGenResponse: async (activityId, input) => {
+    const form = new FormData();
+    if (input.responseText) form.append("responseText", input.responseText);
+    if (input.audio) form.append("audio", input.audio, "perspective-answer.webm");
+    if (input.languageCode) form.append("languageCode", input.languageCode);
+    form.append("durationSec", String(Math.round(input.durationSec ?? 0)));
+    return hydrateThreeGenUrls(
+      await apiUpload<ThreeGenActivity>(`${V1}/three-generations/${activityId}/responses`, form),
+    );
+  },
+  compareThreeGenActivity: async (activityId) =>
+    hydrateThreeGenUrls(
+      await apiRequest<ThreeGenActivity>(`${V1}/three-generations/${activityId}/compare`, { method: "POST" }),
+    ),
+  createFamilyRoundtable: async (activityId) =>
+    hydrateThreeGenUrls(
+      await apiRequest<ThreeGenActivity>(`${V1}/three-generations/${activityId}/roundtable`, { method: "POST" }),
+    ),
+  createQuestFromActivity: async (activityId) =>
+    hydrateQuestUrls(
+      await apiRequest<FamilyQuest>(`${V1}/three-generations/${activityId}/next-quest`, { method: "POST" }),
+    ),
+  continueActivityInConversation: (activityId) =>
+    apiRequest(`${V1}/three-generations/${activityId}/continue-conversation`, { method: "POST" }),
 
   listModels: () => apiRequest(`${V1}/dev/models`),
   runModelTest: (modelId, testCaseId, input) =>

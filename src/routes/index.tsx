@@ -8,8 +8,8 @@ import { pageMeta } from "@/lib/seo";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: pageMeta(
-      "BaatLoop — Stay close, in every language",
-      "Send a voice message in the language you love. Your family can listen and read in the language they prefer.",
+      "BaatLoop — Make Every Conversation Count",
+      "An AI-powered multilingual family connection platform with Conversation Relay, Family Quests, and Three Generations.",
     ),
   }),
   component: Landing,
@@ -19,20 +19,20 @@ const FEATURES = [
   {
     id: "speak",
     icon: Mic,
-    title: "Speak naturally.",
-    body: "Record a voice note in Kannada, Hindi, Telugu or any language that feels like home. No typing needed.",
+    title: "Conversation Relay.",
+    body: "Exchange voice notes across Indian languages with original audio preserved, AI follow-ups, and Pass the Conversation.",
   },
   {
     id: "understand",
     icon: Languages,
-    title: "Understand each other.",
-    body: "Everyone gets the original voice, a transcript, and a clearly labelled translation in the language they prefer.",
+    title: "Family Quests.",
+    body: "Daily and weekly activities that turn childhood stories, recipes and traditions into shared moments.",
   },
   {
     id: "continue",
     icon: MessageCircle,
-    title: "Keep the conversation going.",
-    body: "A gentle daily question and a 7-day reconnect challenge give the family something small to talk about.",
+    title: "Three Generations.",
+    body: "One question, multiple perspectives — compare answers side by side and listen to a Family Roundtable recap.",
   },
 ] as const;
 
@@ -121,14 +121,14 @@ function Landing() {
         <section className="mx-auto grid max-w-[1280px] items-center gap-10 px-4 pt-8 pb-14 sm:px-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16 lg:px-9 lg:pt-16 lg:pb-24">
           <div>
             <p className="text-sm font-semibold tracking-wide text-terracotta-dark uppercase">
-              One family. Many languages. Countless conversations.
+              Conversation Relay · Family Quests · Three Generations
             </p>
             <h1 className="mt-3 text-[40px] leading-[1.05] font-extrabold text-balance text-ink sm:text-6xl">
-              Stay close, in every language.
+              Make Every Conversation Count.
             </h1>
             <p className="mt-5 max-w-xl text-lg text-pretty text-ink-soft">
-              Send a voice message in the language you love. Your family can listen and read in the language they
-              prefer.
+              Keep family conversations going across Indian languages, share small daily quests, and discover three
+              generations of perspectives — with original voices always preserved.
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <Button asChild size="lg">

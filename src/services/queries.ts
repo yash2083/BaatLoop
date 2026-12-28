@@ -21,8 +21,11 @@ export const invitesQuery = (circleId: string) =>
 export const adminSettingsQuery = (circleId: string) =>
   queryOptions({ queryKey: ["admin-settings", circleId], queryFn: () => service.getAdminSettings(circleId) });
 
-export const conversationsQuery = (circleId: string) =>
-  queryOptions({ queryKey: ["conversations", circleId], queryFn: () => service.listConversations(circleId) });
+export const conversationsQuery = (circleId: string, filter?: string) =>
+  queryOptions({
+    queryKey: ["conversations", circleId, filter ?? "all"],
+    queryFn: () => service.listConversations(circleId, filter),
+  });
 
 export const conversationQuery = (conversationId: string) =>
   queryOptions({ queryKey: ["conversation", conversationId], queryFn: () => service.getConversation(conversationId) });
@@ -77,4 +80,26 @@ export const voiceCallQuery = (callId: string) =>
     queryFn: () => service.getVoiceCall(callId),
     refetchInterval: (query) =>
       query.state.data && ACTIVE_CALL_STATUSES.has(query.state.data.status) ? 2500 : false,
+  });
+
+export const questsDashboardQuery = (circleId: string, questType?: string, category?: string) =>
+  queryOptions({
+    queryKey: ["quests", circleId, questType ?? "all", category ?? "all"],
+    queryFn: () =>
+      service.getQuestsDashboard(circleId, {
+        ...(questType ? { questType } : {}),
+        ...(category ? { category } : {}),
+      }),
+  });
+
+export const threeGenActivitiesQuery = (circleId: string) =>
+  queryOptions({
+    queryKey: ["three-generations", circleId],
+    queryFn: () => service.listThreeGenActivities(circleId),
+  });
+
+export const threeGenActivityQuery = (activityId: string) =>
+  queryOptions({
+    queryKey: ["three-generation", activityId],
+    queryFn: () => service.getThreeGenActivity(activityId),
   });

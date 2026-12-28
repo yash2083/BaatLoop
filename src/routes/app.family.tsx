@@ -1,11 +1,8 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { MoreHorizontal, ShieldCheck, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { CallConfigDialog } from "@/components/calling/CallConfigDialog";
-import { CallerPhoneCard } from "@/components/calling/CallerPhoneCard";
-import { CallHistoryList } from "@/components/calling/CallHistoryList";
-import { CallMemberSettingsDialog } from "@/components/calling/CallMemberSettingsDialog";
+import { toast } from "sonner";
 import { FamilyMemberCard } from "@/components/family/FamilyMemberCard";
 import { InviteFamilyDialog } from "@/components/family/InviteFamilyDialog";
 import { RouteError, RoutePending } from "@/components/feedback/RouteStates";
@@ -18,14 +15,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { getSession } from "@/features/session/session";
 import { useActiveCircle } from "@/hooks/use-circle";
+import { friendlyError } from "@/lib/api/client";
 import { initials } from "@/lib/format";
 import { pageMeta } from "@/lib/seo";
+import { service } from "@/services";
 import { membersQuery } from "@/services/queries";
-import type { FamilyMember } from "@/types";
+import type { FamilyMember, GenerationLabel } from "@/types";
 
 export const Route = createFileRoute("/app/family")({
   loader: ({ context }) => context.queryClient.ensureQueryData(membersQuery(getSession()?.circleId ?? "")),
-  head: () => ({ meta: pageMeta("Family", "Call family members with AI Family Connect, manage invites and view call history.") }),
+  head: () => ({ meta: pageMeta("Family Circle", "Manage your family circle, preferred languages and invites.") }),
   component: FamilyPage,
   pendingComponent: RoutePending,
   errorComponent: RouteError,
@@ -33,11 +32,20 @@ export const Route = createFileRoute("/app/family")({
 
 function FamilyPage() {
   const { circleId, circle, canAdmin } = useActiveCircle();
+  const queryClient = useQueryClient();
   const { data: members } = useSuspenseQuery(membersQuery(circleId));
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [callTarget, setCallTarget] = useState<FamilyMember | null>(null);
-  const [settingsTarget, setSettingsTarget] = useState<FamilyMember | null>(null);
   const name = circle?.name ?? "Your family";
+
+  const saveGen = useMutation({
+    mutationFn: ({ member, label }: { member: FamilyMember; label: GenerationLabel }) =>
+      service.updateMemberProfileMeta(circleId, member.memberRecordId ?? member.id, { generationLabel: label }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["members", circleId] });
+      toast.success("Generation label updated");
+    },
+    onError: (err) => toast.error("Could not update label", { description: friendlyError(err) }),
+  });
 
   return (
     <div className="space-y-6">
@@ -79,8 +87,6 @@ function FamilyPage() {
         </div>
       </section>
 
-      <CallerPhoneCard />
-
       <section aria-labelledby="family-members-heading">
         <h2 id="family-members-heading" className="mb-3 text-xl font-bold text-ink">
           Members
@@ -90,36 +96,21 @@ function FamilyPage() {
             <li key={m.id}>
               <FamilyMemberCard
                 member={m}
-                canManageCallSettings={m.isYou || canAdmin}
-                onCall={(member) => setCallTarget(member)}
-                onConfigureCall={(member) => setSettingsTarget(member)}
+                canEditMeta={m.isYou || canAdmin}
+                onChangeGeneration={(member, label) => saveGen.mutate({ member, label })}
               />
             </li>
           ))}
         </ul>
         {members.length === 1 ? (
           <p className="mt-4 rounded-xl bg-surface-warm p-4 text-ink">
-            It's just you for now. Invite a relative to start exchanging voice notes and placing AI Family Connect calls.
+            It's just you for now. Invite a relative to unlock Pass the Conversation, shared Family Quests, and Three
+            Generations comparisons.
           </p>
         ) : null}
       </section>
 
-      <CallHistoryList circleId={circleId} />
-
       <InviteFamilyDialog circleId={circleId} circleName={name} open={inviteOpen} onOpenChange={setInviteOpen} />
-      <CallConfigDialog
-        circleId={circleId}
-        member={callTarget}
-        open={callTarget !== null}
-        onOpenChange={(open) => !open && setCallTarget(null)}
-      />
-      <CallMemberSettingsDialog
-        key={settingsTarget?.id ?? "none"}
-        circleId={circleId}
-        member={settingsTarget}
-        open={settingsTarget !== null}
-        onOpenChange={(open) => !open && setSettingsTarget(null)}
-      />
     </div>
   );
 }

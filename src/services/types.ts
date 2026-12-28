@@ -15,13 +15,24 @@ import type {
   FamilyMember,
   FamilyMemberCallSettings,
   FamilyMemberCallSettingsPatch,
+  FamilyQuest,
+  FollowUpSuggestion,
+  GenerationLabel,
   Invite,
   InvitePreview,
   LanguageCode,
+  MessageReaction,
   MessageTranslation,
   ModelInfo,
   ModelRunResult,
+  PassSuggestion,
   Profile,
+  QuestCategory,
+  QuestDifficulty,
+  QuestType,
+  QuestsDashboard,
+  ThreeGenActivity,
+  ThreeGenCategory,
   UsageSummary,
   UserSettings,
   VoiceCall,
@@ -51,6 +62,11 @@ export interface BaatLoopService {
   renameCircle(circleId: string, name: string): Promise<FamilyCircle>;
   listMembers(circleId: string): Promise<FamilyMember[]>;
   setMemberRole(circleId: string, memberId: string, role: CircleRole): Promise<void>;
+  updateMemberProfileMeta(
+    circleId: string,
+    memberId: string,
+    patch: { relationship?: string; generationLabel?: GenerationLabel },
+  ): Promise<void>;
   removeMember(circleId: string, memberId: string): Promise<void>;
   getAdminSettings(circleId: string): Promise<CircleAdminSettings>;
   updateAdminSettings(circleId: string, patch: Partial<CircleAdminSettings>): Promise<CircleAdminSettings>;
@@ -61,10 +77,18 @@ export interface BaatLoopService {
   getInvitePreview(token: string): Promise<InvitePreview>;
   acceptInvite(token: string): Promise<FamilyCircle>;
 
-  listConversations(circleId: string): Promise<Conversation[]>;
-  createConversation(circleId: string, title: string): Promise<Conversation>;
+  listConversations(circleId: string, filter?: string): Promise<Conversation[]>;
+  createConversation(
+    circleId: string,
+    title: string,
+    opts?: { conversationType?: string; initialPrompt?: string },
+  ): Promise<Conversation>;
   getConversation(conversationId: string): Promise<Conversation | null>;
+  suggestFollowUps(conversationId: string): Promise<FollowUpSuggestion>;
+  suggestPassMember(conversationId: string): Promise<PassSuggestion>;
+  addConversationParticipant(conversationId: string, userId: string): Promise<Conversation>;
   listMessages(conversationId: string): Promise<ConversationMessage[]>;
+  toggleReaction(messageId: string, reaction: string): Promise<MessageReaction[]>;
   sendTextMessage(conversationId: string, text: string, attachmentName?: string): Promise<ConversationMessage>;
   sendVoiceMessage(
     conversationId: string,
@@ -119,6 +143,58 @@ export interface BaatLoopService {
   getVoiceCall(callId: string): Promise<VoiceCall>;
   cancelVoiceCall(callId: string): Promise<VoiceCall>;
   deleteVoiceCallContent(callId: string): Promise<VoiceCall>;
+
+  getQuestsDashboard(circleId: string, opts?: { questType?: string; category?: string }): Promise<QuestsDashboard>;
+  createQuest(
+    circleId: string,
+    input: {
+      title: string;
+      description?: string;
+      category: QuestCategory;
+      instructions?: string[];
+      difficulty: QuestDifficulty;
+      questType: QuestType;
+      pointsReward?: number;
+    },
+  ): Promise<FamilyQuest>;
+  generateQuest(
+    circleId: string,
+    input: {
+      questType: QuestType;
+      category?: QuestCategory;
+      difficulty: QuestDifficulty;
+      sourceConversationId?: string;
+      sourceActivityId?: string;
+      contextNote?: string;
+    },
+  ): Promise<FamilyQuest>;
+  joinQuest(questId: string): Promise<FamilyQuest>;
+  submitQuestResponse(
+    questId: string,
+    input: { textResponse?: string; audio?: Blob; durationSec?: number },
+  ): Promise<FamilyQuest>;
+  startConversationFromQuest(questId: string): Promise<Conversation>;
+
+  listThreeGenActivities(circleId: string): Promise<ThreeGenActivity[]>;
+  createThreeGenActivity(
+    circleId: string,
+    input: {
+      question: string;
+      category: ThreeGenCategory;
+      participantUserIds?: string[];
+      allowPartialComparison?: boolean;
+      sourceConversationId?: string;
+    },
+  ): Promise<ThreeGenActivity>;
+  getThreeGenActivity(activityId: string): Promise<ThreeGenActivity>;
+  submitThreeGenResponse(
+    activityId: string,
+    input: { responseText?: string; audio?: Blob; durationSec?: number; languageCode?: string },
+  ): Promise<ThreeGenActivity>;
+  compareThreeGenActivity(activityId: string): Promise<ThreeGenActivity>;
+  createFamilyRoundtable(activityId: string): Promise<ThreeGenActivity>;
+  createQuestFromActivity(activityId: string): Promise<FamilyQuest>;
+  continueActivityInConversation(activityId: string): Promise<Conversation>;
 
   listModels(): Promise<ModelInfo[]>;
   runModelTest(modelId: string, testCaseId: string, input: string): Promise<ModelRunResult>;
