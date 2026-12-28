@@ -1,92 +1,85 @@
 # BaatLoop — Engineering Build Plan
 
-**Version:** 3.0  
+**Version:** 4.0  
 **Last updated:** 28 December 2026  
 **Companion documents:** `prd.md`, `design.md`  
-**Stack:** React + TypeScript + Vite + Tailwind + shadcn/ui + TanStack Router/Query (existing frontend) · Python FastAPI + SQLAlchemy Async (existing backend) · Supabase PostgreSQL + Auth + Private Storage · Sarvam APIs
+**Stack:** React 19 + TypeScript + Vite + Tailwind v4 + shadcn/ui + TanStack Router/Query · FastAPI + SQLAlchemy 2 Async · Supabase PostgreSQL + `pgvector` 0.8.2 + `pg_trgm` + Auth + Private Storage · Sarvam AI
 
 ---
 
-## 1. Architecture Principle
+## 1. Migration & Schema (`supabase/migrations/0006_family_memory_rag.sql`)
 
-Evolve the existing BaatLoop monorepo in place:
-- Keep `src/lib/api/client.ts` as the single backend HTTP client and `src/services/` (`types.ts`, `http.ts`, `mock/index.ts`, `queries.ts`) as the swappable contract.
-- Keep `backend/app/services/sarvam/` as the single server-side Sarvam gateway (zero API keys in browser).
-- Keep all existing working features (Auth, Circles, Invites, Voice Relay, Dictate, Document AI, Weekly Recap, 7-Day Challenge, WhatsApp, Model Lab).
-- Remove Voice Agents / telephony (`Call Now`, `CallerPhoneCard`, `CallHistoryList`) from active navigation and user journeys; do **not** run destructive SQL drops against already-applied tables.
+Additive, RLS-enabled migration (`TO authenticated`, `(select auth.uid())`, `app_private.is_circle_member(circle_id)`), enabling `vector` (`pgvector` 0.8.2) and `pg_trgm`:
 
----
-
-## 2. Database Migration (`supabase/migrations/0005_quests_generations_relay.sql`)
-
-Additive, RLS-enabled migration with covering FK indexes (`TO authenticated`, `(select auth.uid())`, `app_private.is_circle_member(circle_id)`):
-
-- **`family_members` (alter):** add nullable `generation_label` (`grandparent` | `parent` | `young_adult` | `child` | `other` — optional, user-provided only).
-- **`conversations` (alter):** add `conversation_type` (`general` | `relay` | `quest` | `three_generations`), `status` (`active` | `archived`), `linked_quest_id`, `linked_activity_id`.
-- **`family_quests`:** `id`, `circle_id`, `title`, `description`, `category`, `instructions` (JSONB), `difficulty`, `quest_type` (`daily`|`weekly`|`group`|`individual`), `status` (`active`|`completed`|`archived`), `due_date`, `points_reward`, `ai_generated`, `source_activity_id`, `created_by`, `created_at`.
-- **`quest_participants`:** `id`, `quest_id`, `user_id`, `participation_status` (`invited`|`joined`|`skipped`), `completion_status` (`pending`|`completed`), `points_earned`, `completed_at`, unique `(quest_id, user_id)`.
-- **`quest_responses`:** `id`, `quest_id`, `user_id`, `text_response`, `audio_path`, `duration_sec`, `transcript`, `language_code`, `linked_conversation_id`, `created_at`.
-- **`three_generations_activities`:** `id`, `circle_id`, `question`, `category`, `status` (`collecting`|`compared`|`completed`), `allow_partial_comparison`, `source_conversation_id`, `created_by`, `created_at`, `completed_at`.
-- **`generation_participants`:** `id`, `activity_id`, `user_id`, `response_status` (`pending`|`responded`|`skipped`), `created_at`, unique `(activity_id, user_id)`.
-- **`generation_responses`:** `id`, `activity_id`, `user_id`, `response_text`, `audio_path`, `duration_sec`, `transcript`, `original_language`, `translations_json` (cached per target language), `created_at`, unique `(activity_id, user_id)`.
-- **`perspective_comparisons`:** `id`, `activity_id` (unique), `shared_themes` (JSONB), `differences` (JSONB), `highlights` (JSONB), `summary`, `suggested_followup_question`, `model_id`, `generated_at`.
-- **`family_roundtables`:** `id`, `activity_id`, `title`, `script`, `narration_audio_path`, `narration_language`, `narration_duration_sec`, `tts_model`, `status` (`ready`|`text_only`|`failed`), `next_quest_suggestion`, `created_at`.
-
-*(Reuses existing `profiles`, `family_circles`, `family_members`, `conversations`, `conversation_members`, `messages`, `message_transcripts`, `message_translations`, `message_audio_variants`, `message_reactions`, `family_documents`, `ai_job_runs`.)*
+- **Alter `family_documents`:** add `visibility` (`private`|`selected`|`circle`, default `circle`), `extraction_status` (`pending`|`extracting`|`indexing`|`ready`|`failed`), `page_count` (int), `summary` (text).
+- **Alter `family_quests`:** add `source_memory_ids` (JSONB array of memory IDs).
+- **`memory_sources`:** original source record (`voice`|`text`|`document`|`conversation`|`three_generations`|`quest`|`manual`), `source_ref_id`, `contributor_id`, `title`, `original_text`, `original_language`, `original_audio_path`, `source_metadata` JSONB, `processing_status`, `visibility`.
+- **`family_memories`:** structured user-approved knowledge (`source_id`, `title`, `content`, `facts_json` JSONB, `memory_type` `episodic`|`semantic`|`procedural`, `category`, `contributor_id`, `original_language`, `visibility`, `approval_status` `pending`|`approved`|`rejected`, `confidence`, `is_active`, `is_outdated`, `revision_number`).
+- **`memory_permissions`:** per-memory grants when `visibility = 'selected'` (`memory_id`, `user_id`, `access_level` `view`|`edit`, unique `(memory_id, user_id)`).
+- **`memory_revisions`:** edit history (`memory_id`, `revision_number`, `previous_title`, `new_title`, `previous_content`, `new_content`, `modified_by`, `changed_at`).
+- **`memory_chunks`:** searchable indexed units for approved memories and ready documents (`memory_id`, `document_id`, `source_id`, `circle_id`, `chunk_text`, `canonical_search_text`, `embedding vector(768)` on Postgres / JSON float array on SQLite, `search_tsv tsvector`, `metadata_json` JSONB, `chunk_index`, `page_number`, `timestamp_start`, `timestamp_end`, `is_active`). HNSW index on `embedding` (`vector_cosine_ops`) + GIN index on `search_tsv`.
+- **`chat_sessions`:** persistent Ask BaatLoop sessions (`user_id`, `circle_id`, `title`, `selected_language`, `document_id`, `created_at`, `updated_at`).
+- **`chat_messages`:** session messages (`session_id`, `role`, `content`, `audio_path`, `response_metadata` JSONB, `created_at`).
 
 ---
 
-## 3. Backend Implementation Phases
+## 2. Backend Modules & Phases
 
-### Phase 2 — Foundation & Schema
-- Apply `0005_quests_generations_relay.sql` on Supabase Postgres + matching SQLAlchemy ORM models in `backend/app/models/entities.py`.
-- Add `generation_label` update support (`PATCH /circles/{circle_id}/members/{member_id}/profile`).
-- Keep `check_credit_reserve` and `record_job_run` active across all new Sarvam calls.
+### Phase 2 — RAG Foundation & Sarvam Adapters
+- `backend/app/services/sarvam/embeddings.py` — add `embed_documents()` (`title: none | text: {chunk}`) and `embed_query()` (`task: search result | query: {query}`), batching + graceful empty handling.
+- `backend/app/services/sarvam/chat.py` — add `generate_with_tools()` supporting native OpenAI-compatible `tools` / `tool_calls` on `/v2/chat/completions`.
+- `backend/app/services/sarvam/document_ai.py` — return page-level blocks (`pages: list[ParsedPage]`) alongside `parsed_text` & `extracted`, preserving page numbers for citations.
+- `backend/app/services/storage.py` — add `image/tiff` to `ALLOWED_DOCUMENT_TYPES`.
+- `backend/app/services/memory/chunking.py` — document-aware & recipe-preserving chunking (retains title, page number, section, contributor, language).
+- `backend/app/services/memory/rag.py` — permission-aware **hybrid retrieval** combining vector cosine similarity (`pgvector` `<=>` on Postgres, exact cosine on SQLite) + full-text ranking (`ts_rank_cd` on Postgres, token overlap on SQLite) via Reciprocal Rank Fusion (RRF), strictly pre-filtering `circle_id`, `is_active`, `approval_status='approved'`, and `visibility` (`circle`, `private` owner, or `selected` permission grant) BEFORE passing chunks to the LLM.
 
-### Phase 3 — Conversation Relay Upgrades
-- Reuse `backend/app/api/v1/conversations.py` & `messages.py`:
-  - Message reactions: `POST/DELETE /messages/{message_id}/reactions` (using existing `message_reactions` table).
-  - Contextual AI follow-up questions: `POST /conversations/{conversation_id}/follow-ups` (`sarvam-105b` drafts 3 context-aware, non-repetitive questions; `sarvam-prism` picks top choice; never auto-sends).
-  - **Pass the Conversation**:
-    - `POST /conversations/{conversation_id}/pass-suggestion` (`sarvam-105b` suggests an existing circle member not yet participating, with reason grounded in topic).
-    - `POST /conversations/{conversation_id}/participants` (explicit user approval adds member to `conversation_members` and posts a milestone system message).
-  - Richer filters on `GET /circles/{circle_id}/conversations?filter=all|unanswered|mine|grandparents|recent` + participant list & milestones.
+### Phase 3 — Family Memory Engine
+- `backend/app/services/memory/extractor.py` — structured extraction via `sarvam-105b-conversations` (`memory_type`, `category`, `title`, `content`, `facts: [{field, value, sourceQuote}]`, `confidence`, never invents quantities or missing facts).
+- `backend/app/services/memory/indexer.py` — embed & upsert `memory_chunks` once per revision (reuse unchanged chunks; purge immediately on delete/reject/unapprove).
+- `backend/app/api/v1/memories.py` — endpoints:
+  - `POST /api/v1/memories` (manual create, optional immediate approve)
+  - `POST /api/v1/memories/extract` (extract pending memory from voice/text/message/doc/ThreeGen/quest source)
+  - `GET /api/v1/memories` (filters: `circleId`, `category`, `memoryType`, `approvalStatus`, `visibility`, `contributorId`)
+  - `GET /api/v1/memories/{memory_id}` (with source, audio signed URL, revisions, permissions)
+  - `PATCH /api/v1/memories/{memory_id}` (records revision, updates permissions, re-indexes if approved)
+  - `POST /api/v1/memories/{memory_id}/approve` (approves & indexes chunks, or rejects & purges)
+  - `DELETE /api/v1/memories/{memory_id}` (deletes memory + purges derived chunks)
+  - `POST /api/v1/memories/search` (permission-filtered hybrid RAG search)
 
-### Phase 4 — Family Quests
-- Service: `backend/app/services/quests.py`
-- Router: `backend/app/api/v1/quests.py`
-  - `GET /circles/{circle_id}/quests` (filter by `questType`, `category`, `status`) + collective progress, streaks, earned points, badges & milestones.
-  - `POST /circles/{circle_id}/quests` (create custom quest).
-  - `POST /circles/{circle_id}/quests/generate` (`sarvam-105b` + `sarvam-prism` contextual non-repeating quest generator; optional `sourceActivityId` / `sourceConversationId`).
-  - `POST /quests/{quest_id}/join`
-  - `POST /quests/{quest_id}/responses` (multipart voice upload via `saaras:v4` OR text response; idempotent points award, marks completed when conditions met).
-  - `POST /quests/{quest_id}/start-conversation` (creates/links a **Conversation Relay** from the quest).
+### Phase 4–5–7 — Ask BaatLoop Chatbot, Voice Query & Native Tool Calling
+- `backend/app/services/chat/tools.py` — allowlisted tool definitions & handlers (`search_family_memories`, `get_memory_details`, `propose_memory`, `generate_family_quest`, `create_three_generations_activity`). Mutating actions return **preview payloads** (`suggestedActions`) requiring explicit user confirmation via confirm endpoints — the LLM never executes unrestricted writes!
+- `backend/app/api/v1/chat.py` — endpoints:
+  - `POST /api/v1/chat/sessions`, `GET /api/v1/chat/sessions`, `GET /api/v1/chat/sessions/{session_id}`, `DELETE /api/v1/chat/sessions/{session_id}`
+  - `POST /api/v1/chat/sessions/{session_id}/messages` (RAG + tool loop + grounded citations + optional Bulbul TTS playback)
+  - `POST /api/v1/chat/voice-query` (multipart audio → `saaras:v4` STT → returns transcript + RAG answer + optional `bulbul:v4-flash` audio)
+  - `POST /api/v1/chat/actions/confirm` (executes user-approved `create_family_quest`, `propose_memory`, or `create_three_generations_activity` preview!)
 
-### Phase 5 — Three Generations & Family Roundtable
-- Service: `backend/app/services/three_generations.py`
-- Router: `backend/app/api/v1/three_generations.py`
-  - `GET /circles/{circle_id}/three-generations` (list activities, participants, response counts, comparison status).
-  - `POST /circles/{circle_id}/three-generations` (create from category/preset or custom question; optional `sourceConversationId`).
-  - `GET /three-generations/{activity_id}` (full detail, signed original audio URLs, translated text cached per viewer language).
-  - `POST /three-generations/{activity_id}/responses` (multipart voice transcribed via `saaras:v4` + translated for circle languages, OR text response).
-  - `POST /three-generations/{activity_id}/compare` (`sarvam-105b` structured JSON comparison — strictly grounded in actual submitted answers; supports `allowPartial` when ≥2 responses exist).
-  - `POST /three-generations/{activity_id}/roundtable` (`sarvam-105b` narrator script grounded strictly in submitted quotes → `bulbul:v4-flash` audio saved to private `generated-audio` bucket; honest `text_only` fallback if target language unsupported by Bulbul or TTS fails).
-  - `POST /three-generations/{activity_id}/next-quest` (creates a linked **Family Quest** from the Roundtable/comparison!).
-  - `POST /three-generations/{activity_id}/continue-conversation` (creates a linked **Conversation Relay**!).
+### Phase 6 — Document Q&A & Cross-Module Bridges
+- Extend `backend/app/api/v1/documents.py`:
+  - `GET /api/v1/documents/{document_id}/status`
+  - `POST /api/v1/documents/{document_id}/chat` (explicit single-document RAG Q&A with page citations, isolated from unrelated family queries)
+  - `POST /api/v1/documents/{document_id}/propose-memory` (extract structured pending memory preserving page references)
+  - Auto-chunk & index ready documents into `memory_chunks` (with `document_id`, `page_number`, `visibility`) and purge chunks on delete.
+- Extend `conversations.py` (`POST /messages/{message_id}/propose-memory`) & `three_generations.py` / `quests.py` (`source_memory_ids` support + propose memory from responses).
 
-### Phase 6 — Unified Home, Navigation & Document Bridge
-- Update `src/components/layout/nav.ts`, `DesktopSidebar.tsx`, and `MobileBottomNav.tsx`:
-  - Desktop: `Home`, `Conversations`, `Family Quests`, `Three Generations`, `Family Circle`, `Family Library` + `Record a message` CTA + `Settings`/`Profile`.
-  - Mobile: `Home`, `Chats`, `Quests`, `Generations`, `Family` (with thumb-friendly prominent Record button on key screens).
-- Add new routes:
-  - `/app/quests` (`src/routes/app.quests.tsx`)
-  - `/app/three-generations` (`src/routes/app.three-generations.tsx`)
-- Upgrade `/app/home` to display unified family activity: welcome, circle, active Conversation Relay / unanswered, active Family Quests, active Three Generations card, suggested next interaction connecting pillars, weekly participation summary, and prominent Record CTA.
-- Upgrade `FamilyMemberCard.tsx` and `app.family.tsx`: remove telephony `Call Now` UI; add optional user-provided `generation_label` selector, preferred languages, recent contributions, and pending invites.
-- Upgrade `ExtractedFieldsReview.tsx` (Family Library): add **Turn into Conversation / Quest / Three Generations** buttons on parsed documents.
-- Upgrade landing page `/` tagline to **"Make Every Conversation Count."** showcasing all 3 pillars.
+---
 
-### Phase 7 — Verification & Deployment Hygiene
-- Backend tests (`pytest`): Conversation Relay follow-ups, Pass the Conversation, reactions, filters; Family Quests generation, voice/text responses, completion, duplicate-reward prevention; Three Generations creation, multi-language responses, grounded Perspective Map, Roundtable generation & text-only fallback; cross-family & unauthorized `403` isolation; zero live Indus credits spent in CI.
-- Frontend checks (`tsc --noEmit`, `vitest`, `npm run build`): routing, Quests & Three Generations UI tests, mobile responsiveness, no console/network errors.
-- Live API smoke check (small bounded requests) + secret scan + commit & push to `origin/main`.
+## 3. Frontend Implementation (Extend Existing App)
+- Navigation (`nav.ts`, `MobileBottomNav.tsx`):
+  - Desktop: `Home`, `Ask BaatLoop`, `Family Memories`, `Conversations`, `Family Quests`, `Three Generations`, `Family Circle`, `Family Library`, `Settings`.
+  - Mobile bottom nav: `Home`, `Ask`, `Memories`, `Quests`, `Family`.
+- New routes:
+  - `/app/ask` (`src/routes/app.ask.tsx`) — central Ask BaatLoop RAG chatbot with history sidebar, language selector, voice composer (`MediaRecorder` → preview → transcript), Bulbul playback, document selector, clickable source citation cards, suggested follow-ups, and **action preview confirmation cards**.
+  - `/app/memories` (`src/routes/app.memories.tsx`) — searchable Memory Library with approval queue (`Pending Review`), category/type/visibility tabs, Add Memory dialog, Memory detail drawer (original audio, source quotes, revisions, permissions editor, mark outdated, approve/reject/delete).
+- Updated screens:
+  - `/app/home` — recent memories + Ask BaatLoop quick prompt box + existing Relay/Quests/3 Gen/Challenge cards.
+  - `/app/library` — processing status, **Chat with this document** shortcut, and **Save to Family Memory** button.
+  - `/app/conversations/$id` — **Save to memory** action button on voice/text messages.
+  - `/` — updated headline *"Your family's memories. One intelligent conversation."*
+
+---
+
+## 4. Verification Strategy
+- Mocked Sarvam unit & integration tests (`pytest`): ingestion, structured extraction, approval/reject, chunking, `embeddinggemma-2` task prefixes, hybrid retrieval, cross-lingual golden dataset (HI/KN/BN/EN), strict abstention, revision re-index, deleted-memory exclusion, cross-family & private/selected `403`/isolation, prompt-injection defense, document Q&A page citations, native tool-call preview & confirm flow.
+- Frontend tests (`tsc --noEmit`, `vitest`, `vite build`): routes & components.
+- Bounded live Sarvam smoke checks (`embeddinggemma-2`, `sarvam-105b-conversations` tool call, grounded RAG answer, `bulbul:v4-flash` reply) + live Chrome E2E QA (`1440px` & `390px`) + secret scan + push to `origin/main`.

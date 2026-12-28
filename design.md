@@ -1,83 +1,56 @@
 # BaatLoop — Frontend Design Specification
 
-**Version:** 3.0  
+**Version:** 4.0  
 **Last updated:** 28 December 2026  
-**Tagline:** *Make Every Conversation Count.*  
+**Tagline:** *Your family's memories. One intelligent conversation.*  
 **Companion documents:** `prd.md`, `buildplan.md`
 
 ---
 
-## 1. Visual Language (Preserve Existing Warm Design System)
-- **Palette:** Warm ivory paper `#FAF8F4`, deep ink `#25343A`, muted ink `#52636A`, terracotta primary `#BF7358`, sage positive `#819786` / `#E7EEE8`, warm ochre highlight `#D4AE69` / `#F7EFDD`, subtle border `#E7E2D9`.
-- **Typography:** Inter / Geist Sans UI + Manrope display headings + Noto Sans fallback for Indian scripts; tabular numerals for durations, dates and collective counts.
-- **Shape:** 14–18px card radius, 10–12px buttons, pill chips for filters/categories/badges, restrained shadows, zero purple AI gradients or dense admin dashboards.
-- **Accessibility:** `>= 44px` tap targets (`48px` primary mobile), keyboard focus rings, `prefers-reduced-motion`, colour never sole status indicator, zero autoplay audio, clear separation between **Original**, **Transcript**, **Translation**, and **AI-generated**.
+## 1. Visual System
+Preserves BaatLoop's warm editorial palette (`#FAF8F4` paper, `#25343A` ink, `#BF7358` terracotta, `#819786` / `#E7EEE8` sage, `#D4AE69` / `#F7EFDD` ochre, `#E7E2D9` borders), Manrope display + Inter/Noto Sans UI, rounded 14–18px cards, `>= 44px` tap targets, zero autoplay audio, and clear separation between **Original**, **Transcript**, **Translation**, **Approved Memory**, and **AI-synthesized**.
 
 ---
 
-## 2. Navigation Architecture
-- **Desktop Sidebar (`248px`):**
-  1. Logo + prominent **Record a message** CTA
-  2. `Home` (`/app/home`)
-  3. `Conversations` (`/app/conversations`)
-  4. `Family Quests` (`/app/quests`)
-  5. `Three Generations` (`/app/three-generations`)
-  6. `Family Circle` (`/app/family`)
-  7. `Family Library` (`/app/library`)
-  - Bottom: `Help / About`, `Settings` (`/app/settings`), Profile mini-card.
-- **Mobile Bottom Nav (5 items, thumb-friendly, zero overflow at 360px):**
-  - `Home`, `Chats`, `Quests`, `Generations`, `Family` (with prominent accessible **Record a message** CTA on Home, Chats, and detail views).
+## 2. Navigation
+- **Desktop Sidebar:** `Home`, `Ask BaatLoop`, `Family Memories`, `Conversations`, `Family Quests`, `Three Generations`, `Family Circle`, `Family Library`, plus **Record a message** CTA and `Settings`.
+- **Mobile Bottom Nav (5 items, zero overflow at 360px):** `Home`, `Ask`, `Memories`, `Quests`, `Family`.
 
 ---
 
 ## 3. Core Screen Specifications
 
 ### 3.1 Landing (`/`)
-- Headline: **Make Every Conversation Count.**
-- Supporting copy highlighting the three pillars (**Conversation Relay**, **Family Quests**, **Three Generations**) across Indian languages.
-- Clean visual relay preview + privacy note + **Start a family circle** & **Sign in** CTAs.
+- Headline: **Your family's memories. One intelligent conversation.**
+- Explains the 5 connected modules anchored by the Family Memory Engine and Ask BaatLoop.
 
-### 3.2 Home Dashboard (`/app/home`)
-Answers: *"What is happening in my family, and how can I participate?"*
-- Greeting (from `profile.displayName`), active circle card, prominent **Record a message** button.
-- **Suggested next interaction** card bridging the 3 pillars (active Quest → Relay → Three Generations).
-- **Conversations to continue** (recent / unanswered threads with language & participant badges).
-- **Active Family Quests** preview card (points/streak/next step, link to `/app/quests`).
-- **Three Generations** featured card (response progress / View Perspective Map, link to `/app/three-generations`).
-- **Weekly family participation summary** (collective counts + optional AI weekly recap bullet list).
+### 3.2 Home (`/app/home`)
+- Greeting, active circle, **Ask BaatLoop quick-input bar** with suggested family questions, **Recent Memories** preview, plus **Conversation Relay**, **Family Quests**, **Three Generations**, **7-Day Reconnect Challenge**, and **Weekly recap**.
 
-### 3.3 Conversations (`/app/conversations` & `/app/conversations/:id`)
-- Filters: `All`, `Unanswered`, `Involving me`, `Grandparents`, `Recent`.
-- Cards show title, participant avatars (fallback initial if solo), last message snippet, time, language tags, unread count, quest/activity link badge.
-- Thread view:
-  - Preserved original audio + transcript disclosure + translated text + on-demand **Translate** (Accurate / Code-mix) + **Listen in [language]** (Bulbul v4 Flash) + flag translation + message reactions (`❤️`, `😊`, `🙏`, `👍`).
-  - **AI follow-up questions** bar (`sarvam-105b` + `sarvam-prism`) — tap to edit in composer or dismiss.
-  - **Pass the Conversation** banner/dialog — AI suggests an existing circle member to invite; **user explicitly approves** before adding to the thread.
-  - **Start Three Generations from this chat** button in thread header/actions.
-  - System milestone cards when a quest links, a member joins, or a Roundtable links.
+### 3.3 Ask BaatLoop (`/app/ask`) — Primary Experience
+- Left collapsible session history sidebar (`New chat`, past sessions, delete) — slide-over drawer on mobile.
+- Header controls: active circle indicator, response **Language selector**, optional **Chat with Document** context picker.
+- Message feed:
+  - Evidence status pill (`Grounded in family memories`, `Not found in saved memories`, or `Document Q&A`).
+  - Grounded answer text + optional **Listen** button (`bulbul:v4-flash`, labelled **AI-generated voice**; honest text-only notice if unsupported).
+  - **Source citation cards** directly beneath family answers (title, contributor, date, language, source type, page number if document, click to open memory/source).
+  - **Suggested follow-up chips** (tap to ask).
+  - **Action Preview Cards** when a tool call proposes creating a **Family Quest**, **Three Generations activity**, or **Family Memory** — user reviews and clicks **Approve & Create** or **Dismiss**.
+- Composer: text input, microphone button (`MediaRecorder` → preview → transcript edit → send), optional audio reply toggle, file attachment shortcut to Family Library.
 
-### 3.4 Family Quests (`/app/quests`)
-- Warm editorial layout (not childish gamification!).
-- Top collective summary bar: **Family Points**, **Weekly Streak** (non-punitive), **Completed Quests**, and unlocked **Family Badges**.
-- Tabs: `Active`, `Recommended`, `Completed`, `7-Day Reconnect` (links to existing `/app/challenge`).
-- Filters: `Daily`, `Weekly`, `Group`, `Individual` + 6 categories (`Childhood Stories`, `Family Traditions`, `Daily Connection`, `Generational Learning`, `Family Trivia`, `Creativity & Activities`).
-- Actions: **Generate AI Quest** (`sarvam-105b` + `sarvam-prism`), **Create custom quest**, open Quest detail modal/drawer to **Join**, read instructions, submit **Text** or **Voice** response (with `saaras:v4` transcription), mark completed when conditions met, or **Continue in Conversation Relay**.
+### 3.4 Family Memories (`/app/memories`)
+- Header: **Add memory** dialog, **Upload document** link (`/app/library`), semantic search bar (`POST /memories/search` hybrid vector + FTS).
+- Tabs: `Approved`, `Pending review` (extracted proposals needing approval), `All`.
+- Filter chips: `All`, `Recipes`, `Traditions`, `Stories`, `Events`, `People`, `Facts`, `Documents`.
+- Cards display title, category, memory type (`episodic`/`semantic`/`procedural`), contributor, language, visibility badge (`Circle` / `Selected` / `Private`), approval status, confidence.
+- Detail drawer/dialog: original audio playback (when voice source), exact **Source quotes**, **Approve / Reject** buttons for pending items, inline **Edit** (creates revision + re-indexes), **Visibility** selector (Private / Selected members / Circle), **Mark outdated**, and **Delete** (with confirmation explaining embeddings will be purged).
 
-### 3.5 Three Generations (`/app/three-generations`)
-Signature hackathon showcase — *"One Question. Three Perspectives."*
-- Featured question hero card + **Start new activity** dialog (pick from 10 categories / presets or write a custom question, choose participants, allow partial comparison toggle).
-- Activity detail view:
-  - Participant progress chips (responded / waiting) with optional user-provided generation labels.
-  - Independent answer composer: **Record voice** or **Write answer** (shown in viewer's preferred language).
-  - **Family Perspective Map**: stacked cards on mobile, responsive multi-column side-by-side grid on desktop! Each card displays **Original audio**, **Original transcript**, **Translated text**, and generation label clearly. Beneath: grounded **Shared Themes** (sage), **Different Perspectives** (ochre), **Highlights**, and **AI Collective Summary**.
-  - **Family Roundtable** player card: **Create Family Roundtable** button → shows clearly labelled **AI Narrator** script + Bulbul v4 Flash `AudioPlayer` (or honest text-only badge if language isn't supported by Bulbul), **never impersonating family members**.
-  - Cross-feature actions: **Generate next Family Quest** & **Continue in Conversation Relay**.
+### 3.5 Family Library / Document Q&A (`/app/library`)
+- Supports PDF, JPG/JPEG, PNG, TIFF, DOCX, TXT with clear processing stages (`Uploading`, `Processing`, `Extracting text`, `Indexing`, `Ready`, `Failed`).
+- Per document actions: **Chat with this document** (opens `/app/ask?documentId=...`), **Save to Family Memory** (extracts structured pending memory), **Turn into Quest / Three Generations**, and **Delete**.
 
-### 3.6 Family Circle (`/app/family`)
-- Circle header, member count, **Invite family** CTA.
-- Member cards: avatar, name, role badge, relationship, **optional user-provided generation label** (Grandparent / Parent / Young adult / Child / Other), preferred language, last active, and **Send Voice Message** button (telephony `Call Now` removed).
-- Pending invitations & quick link to circle admin settings.
-
-### 3.7 Family Library (`/app/library`)
-- Keep Document AI upload/parse/review/delete intact.
-- Add **Turn into…** actions on reviewed documents: **Conversation Starter**, **Family Quest**, and **Three Generations Question**.
+### 3.6 Conversation Relay, Family Quests & Three Generations
+- Preserve existing polished v3.0 screens with minimal targeted bridges:
+  - **Conversation Relay (`/app/conversations/:id`):** **Save to memory** button on voice/text messages (opens extraction preview -> pending memory, never auto-saves).
+  - **Family Quests (`/app/quests`):** displays linked source memory badge when created from a memory via Ask BaatLoop.
+  - **Three Generations (`/app/three-generations`):** optional **Save to memory** button on participant responses.

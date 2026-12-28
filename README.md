@@ -1,10 +1,12 @@
-# BaatLoop — *Make Every Conversation Count.*
+# BaatLoop — *Your family's memories. One intelligent conversation.*
 
-BaatLoop is an AI-powered multilingual family connection platform built for the Sarvam Year-End Hackathon (*Call Family More* track). It weaves together three interconnected experiences powered by Sarvam AI — with **no telephony, outbound calling, or Voice Agent dependencies**:
+BaatLoop is an AI-powered multilingual family memory and connection platform built for the Sarvam Year-End Hackathon (*Call Family More* track). It brings together **five connected modules** powered by `pgvector` + Sarvam AI — with **no telephony, outbound calling, or Voice Agent dependencies**:
 
-1. **Conversation Relay** — Asynchronous multilingual voice conversations (`saaras:v4` → `sarvam-translate:v1` / `mayura:v1` → `bulbul:v4-flash`), contextual AI follow-up questions (`sarvam-105b-conversations` + `sarvam-prism`), **Pass the Conversation** (user-approved member invitations), persisted reactions, and original-voice preservation.
-2. **Family Quests** — 6 categories of daily, weekly, group, and individual activities with AI quest generation (non-repeating), voice/text responses, collective non-competitive points/streaks/badges, and bridges straight into Conversation Relay.
-3. **Three Generations** — *"One Question. Three Perspectives."* Ask one question across generations (optional, user-selected life-stage labels), submit voice or text answers in each member's preferred language, view grounded **Family Perspective Maps**, play clearly labelled AI-narrated **Family Roundtables**, and loop back into the next Family Quest or Conversation Relay.
+1. **Family Memory Engine** — Persistent, structured, user-approved recipes, traditions, stories, and documents with source quotes, visibility (`private` / `selected` / `circle`), revisions, and **768-dim `embeddinggemma-2` hybrid pgvector + Postgres FTS search**.
+2. **Ask BaatLoop** — The central grounded RAG chatbot with persistent sessions, voice queries (`saaras:v4`), spoken answers (`bulbul:v4-flash`), **Chat with Document** mode, clickable citations, strict abstention, and native `sarvam-105b-conversations` tool calling (with preview & approval cards).
+3. **Family Quests** — 6 categories of memory-backed daily, weekly, group, and individual activities creatable from Ask BaatLoop or `/app/quests`, with collective non-competitive rewards and Quest↔Relay bridges.
+4. **Conversation Relay** — Asynchronous multilingual voice conversations (`saaras:v4` → `sarvam-translate:v1` / `mayura:v1` → chunked `bulbul:v4-flash`), AI follow-ups, **Pass the Conversation**, reactions, and explicit **Save to memory** proposals.
+5. **Three Generations** — *"One Question. Three Perspectives."* Async voice/text answers across generations, grounded **Family Perspective Map**, clearly labelled AI-narrated **Family Roundtable**, and cross-module bridges.
 
 ## Architecture
 
@@ -50,7 +52,7 @@ API docs are served at `http://localhost:8000/docs`, and health check at `http:/
 
 ### 3. Supabase PostgreSQL migration
 
-Apply migrations `0001` through `0005_quests_generations_relay.sql` in `supabase/migrations/` to your Supabase project (via Supabase CLI or SQL Editor), then set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_JWT_SECRET` (or JWKS), `SUPABASE_SERVICE_ROLE_KEY`, and `STORAGE_BACKEND=supabase` in `backend/.env`.
+Apply migrations `0001` through `0006_family_memory_rag.sql` in `supabase/migrations/` to your Supabase project (via Supabase CLI or SQL Editor). Migration `0006` enables `vector` (`pgvector` 0.8.2) and `pg_trgm` in the `extensions` schema and creates RLS-protected memory, chunk, revision, permission, and chat tables. Then set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_JWT_SECRET` (or JWKS), `SUPABASE_SERVICE_ROLE_KEY`, and `STORAGE_BACKEND=supabase` in `backend/.env`.
 
 ### 4. Sarvam AI integration
 
