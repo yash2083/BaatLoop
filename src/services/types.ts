@@ -1,0 +1,81 @@
+import type {
+  AppNotification,
+  Challenge,
+  CircleAdminSettings,
+  CircleRole,
+  Conversation,
+  ConversationMessage,
+  DailyPrompt,
+  ExtractedFields,
+  FamilyCircle,
+  FamilyDocument,
+  FamilyMember,
+  Invite,
+  InvitePreview,
+  ModelInfo,
+  ModelRunResult,
+  Profile,
+  UserSettings,
+} from "@/types";
+
+export interface VoiceUpload {
+  blob: Blob;
+  durationSec: number;
+  caption?: string;
+}
+
+/**
+ * Everything the UI needs from the backend. The mock (sample data) and HTTP
+ * (FastAPI) implementations share this contract, so swapping is a one-line change.
+ */
+export interface BaatLoopService {
+  getProfile(): Promise<Profile>;
+  updateProfile(patch: Partial<Omit<Profile, "id">>): Promise<Profile>;
+
+  listCircles(): Promise<FamilyCircle[]>;
+  createCircle(name: string): Promise<FamilyCircle>;
+  renameCircle(circleId: string, name: string): Promise<FamilyCircle>;
+  listMembers(circleId: string): Promise<FamilyMember[]>;
+  setMemberRole(circleId: string, memberId: string, role: CircleRole): Promise<void>;
+  removeMember(circleId: string, memberId: string): Promise<void>;
+  getAdminSettings(circleId: string): Promise<CircleAdminSettings>;
+  updateAdminSettings(circleId: string, patch: Partial<CircleAdminSettings>): Promise<CircleAdminSettings>;
+
+  listInvites(circleId: string): Promise<Invite[]>;
+  createInvite(circleId: string): Promise<Invite>;
+  revokeInvite(circleId: string, inviteId: string): Promise<void>;
+  getInvitePreview(token: string): Promise<InvitePreview>;
+  acceptInvite(token: string): Promise<FamilyCircle>;
+
+  listConversations(circleId: string): Promise<Conversation[]>;
+  createConversation(circleId: string, title: string): Promise<Conversation>;
+  getConversation(conversationId: string): Promise<Conversation | null>;
+  listMessages(conversationId: string): Promise<ConversationMessage[]>;
+  sendTextMessage(conversationId: string, text: string, attachmentName?: string): Promise<ConversationMessage>;
+  sendVoiceMessage(
+    conversationId: string,
+    upload: VoiceUpload,
+    onProgress?: (fraction: number) => void,
+  ): Promise<ConversationMessage>;
+  retryMessage(messageId: string): Promise<ConversationMessage>;
+  suggestReplies(messageId: string): Promise<string[]>;
+
+  getDailyPrompt(circleId: string, index: number): Promise<DailyPrompt>;
+  getChallenge(circleId: string): Promise<Challenge>;
+  completeChallengeDay(enrolmentId: string, day: number, conversationId?: string): Promise<Challenge>;
+  skipChallengeDay(enrolmentId: string, day: number): Promise<Challenge>;
+  setChallengePaused(enrolmentId: string, paused: boolean): Promise<Challenge>;
+  restartChallenge(enrolmentId: string): Promise<Challenge>;
+
+  listDocuments(circleId: string): Promise<FamilyDocument[]>;
+  uploadDocument(circleId: string, file: File): Promise<FamilyDocument>;
+  saveDocumentFields(documentId: string, fields: ExtractedFields): Promise<FamilyDocument>;
+  deleteDocument(documentId: string): Promise<void>;
+
+  getSettings(): Promise<UserSettings>;
+  updateSettings(patch: Partial<UserSettings>): Promise<UserSettings>;
+  listNotifications(): Promise<AppNotification[]>;
+
+  listModels(): Promise<ModelInfo[]>;
+  runModelTest(modelId: string, testCaseId: string, input: string): Promise<ModelRunResult>;
+}

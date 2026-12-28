@@ -1,0 +1,233 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Lightbulb, Loader2, Mic, Paperclip, Send, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { VoiceRecorder } from "@/components/recorder/VoiceRecorder";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { friendlyError } from "@/lib/api/client";
+import { service } from "@/services";
+import type { Conversation, ConversationMessage } from "@/types";
+import { ReplySuggestionPanel } from "./ReplySuggestionPanel";
+
+export function MessageComposer({
+  conversation,
+  replyTo,
+  onClearReply,
+  suggestForMessageId,
+}: {
+  conversation: Conversation;
+  replyTo: ConversationMessage | null;
+  onClearReply: () => void;
+  /** Latest message from someone else, used for "Suggest a reply". */
+  suggestForMessageId: string | null;
+}) {
+  const queryClient = useQueryClient();
+  const [text, setText] = useState("");
+  const [attachment, setAttachment] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const textRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  // Grow with the text, up to a comfortable limit.
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [text]);
+
+  useEffect(() => {
+    if (replyTo) textRef.current?.focus();
+  }, [replyTo]);
+
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["messages", conversation.id] }),
+      queryClient.invalidateQueries({ queryKey: ["conversations"] }),
+    ]);
+
+  const send = useMutation({
+    mutationFn: () => service.sendTextMessage(conversation.id, text.trim(), attachment ?? undefined),
+    onSuccess: async () => {
+      setText("");
+      setAttachment(null);
+      onClearReply();
+      await refresh();
+    },
+    onError: (error) => toast.error("Message not sent", { description: friendlyError(error) }),
+  });
+
+  const suggest = useMutation({
+    mutationFn: (messageId: string) => service.suggestReplies(messageId),
+  });
+
+  const canSend = text.trim().length > 0 && !send.isPending;
+
+  return (
+    <div className="border-t border-border bg-background/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] backdrop-blur-sm sm:px-0">
+      {showSuggestions ? (
+        <ReplySuggestionPanel
+          loading={suggest.isPending}
+          error={suggest.isError}
+          suggestions={suggest.data ?? []}
+          onClose={() => setShowSuggestions(false)}
+          onPick={(s) => {
+            setText(s);
+            setShowSuggestions(false);
+            textRef.current?.focus();
+          }}
+        />
+      ) : null}
+
+      {replyTo ? (
+        <p className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-secondary py-1 pr-1 pl-3 text-sm text-ink">
+          <span className="truncate">
+            Replying to <strong>{replyTo.sender.displayName}</strong>
+          </span>
+          <Button variant="ghost" size="icon" aria-label="Cancel reply" onClick={onClearReply}>
+            <X aria-hidden="true" />
+          </Button>
+        </p>
+      ) : null}
+
+      {attachment ? (
+        <p className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-secondary py-1 pr-1 pl-3 text-sm text-ink">
+          <span className="flex min-w-0 items-center gap-2">
+            <Paperclip className="size-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{attachment}</span>
+          </span>
+          <Button variant="ghost" size="icon" aria-label="Remove attachment" onClick={() => setAttachment(null)}>
+            <X aria-hidden="true" />
+          </Button>
+        </p>
+      ) : null}
+
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!canSend) return;
+          setShowSuggestions(false);
+          send.mutate();
+        }}
+      >
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".pdf,.doc,.docx,.txt,image/*"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) setAttachment(file.name);
+            e.target.value = "";
+          }}
+        />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-lg"
+              className="hidden shrink-0 text-ink-soft sm:inline-flex"
+              aria-label="Attach a document"
+              onClick={() => fileRef.current?.click()}
+            >
+              <Paperclip aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Attach a document</TooltipContent>
+        </Tooltip>
+
+        <div className="min-w-0 flex-1 rounded-xl border border-input bg-card focus-within:outline-2 focus-within:outline-ring">
+          <label htmlFor="composer-text" className="sr-only">
+            Write a message
+          </label>
+          <textarea
+            id="composer-text"
+            ref={textRef}
+            rows={1}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                if (canSend) send.mutate();
+              }
+            }}
+            placeholder="Write a message…"
+            className="block max-h-40 min-h-12 w-full resize-none bg-transparent px-3.5 py-3 text-base text-ink outline-hidden placeholder:text-meta"
+          />
+          <div className="flex items-center justify-between gap-1 px-1.5 pb-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-9 text-ink-soft"
+              disabled={!suggestForMessageId}
+              onClick={() => {
+                if (!suggestForMessageId) return;
+                setShowSuggestions(true);
+                suggest.mutate(suggestForMessageId);
+              }}
+            >
+              <Lightbulb aria-hidden="true" />
+              Suggest a reply
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-9 text-ink-soft sm:hidden"
+              onClick={() => fileRef.current?.click()}
+            >
+              <Paperclip aria-hidden="true" />
+              Attach
+            </Button>
+          </div>
+        </div>
+
+        {text.trim().length > 0 ? (
+          <Button type="submit" size="icon-lg" className="shrink-0 rounded-full" aria-label="Send message" disabled={!canSend}>
+            {send.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="icon-lg"
+            className="shrink-0 rounded-full"
+            aria-label="Record a voice message"
+            onClick={() => setRecording(true)}
+          >
+            <Mic aria-hidden="true" />
+          </Button>
+        )}
+      </form>
+
+      <Dialog open={recording} onOpenChange={setRecording}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Record a voice message</DialogTitle>
+            <DialogDescription>For “{conversation.title}”. Nothing is sent until you press Send.</DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <VoiceRecorder
+              conversations={[conversation]}
+              defaultConversationId={conversation.id}
+              lockConversation
+              onSent={() => setRecording(false)}
+              onUseText={() => {
+                setRecording(false);
+                textRef.current?.focus();
+              }}
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

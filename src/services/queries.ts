@@ -1,0 +1,56 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { ConversationMessage } from "@/types";
+import { service } from "./index";
+
+const PENDING = new Set(["queued", "transcribing", "translating", "generating_audio"]);
+
+export function isProcessing(m: ConversationMessage): boolean {
+  return PENDING.has(m.processingStatus);
+}
+
+export const profileQuery = () => queryOptions({ queryKey: ["profile"], queryFn: () => service.getProfile() });
+
+export const circlesQuery = () => queryOptions({ queryKey: ["circles"], queryFn: () => service.listCircles() });
+
+export const membersQuery = (circleId: string) =>
+  queryOptions({ queryKey: ["members", circleId], queryFn: () => service.listMembers(circleId) });
+
+export const invitesQuery = (circleId: string) =>
+  queryOptions({ queryKey: ["invites", circleId], queryFn: () => service.listInvites(circleId) });
+
+export const adminSettingsQuery = (circleId: string) =>
+  queryOptions({ queryKey: ["admin-settings", circleId], queryFn: () => service.getAdminSettings(circleId) });
+
+export const conversationsQuery = (circleId: string) =>
+  queryOptions({ queryKey: ["conversations", circleId], queryFn: () => service.listConversations(circleId) });
+
+export const conversationQuery = (conversationId: string) =>
+  queryOptions({ queryKey: ["conversation", conversationId], queryFn: () => service.getConversation(conversationId) });
+
+export const messagesQuery = (conversationId: string) =>
+  queryOptions({
+    queryKey: ["messages", conversationId],
+    queryFn: () => service.listMessages(conversationId),
+    // Poll while any message is still being prepared (swap for Realtime once connected).
+    refetchInterval: (query) => (query.state.data?.some(isProcessing) ? 1200 : false),
+  });
+
+export const promptQuery = (circleId: string, index: number) =>
+  queryOptions({ queryKey: ["prompt", circleId, index], queryFn: () => service.getDailyPrompt(circleId, index) });
+
+export const challengeQuery = (circleId: string) =>
+  queryOptions({ queryKey: ["challenge", circleId], queryFn: () => service.getChallenge(circleId) });
+
+export const documentsQuery = (circleId: string) =>
+  queryOptions({
+    queryKey: ["documents", circleId],
+    queryFn: () => service.listDocuments(circleId),
+    refetchInterval: (query) => (query.state.data?.some((d) => d.status === "processing") ? 1500 : false),
+  });
+
+export const settingsQuery = () => queryOptions({ queryKey: ["settings"], queryFn: () => service.getSettings() });
+
+export const notificationsQuery = () =>
+  queryOptions({ queryKey: ["notifications"], queryFn: () => service.listNotifications() });
+
+export const modelsQuery = () => queryOptions({ queryKey: ["models"], queryFn: () => service.listModels() });

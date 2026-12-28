@@ -1,0 +1,491 @@
+/**
+ * Demo-mode implementation of BaatLoopService. Nothing here leaves the browser.
+ * Outputs are samples, never real transcription, translation or model results.
+ */
+import { getSession, updateSession } from "@/features/session/session";
+import { languageName } from "@/lib/languages";
+import { formatDuration } from "@/lib/format";
+import type {
+  Challenge,
+  ConversationMessage,
+  FamilyCircle,
+  FamilyDocument,
+  MessageProcessingStatus,
+  Profile,
+} from "@/types";
+import type { BaatLoopService } from "../types";
+import { DAILY_PROMPTS, DEMO_AUDIO, YOU_ID, buildChallenge, getDb } from "./db";
+
+const delay = (ms = 320) => new Promise<void>((r) => setTimeout(r, ms));
+const clone = <T>(value: T): T => structuredClone(value);
+
+function id(prefix: string): string {
+  const db = getDb();
+  db.nextId += 1;
+  return `${prefix}-${db.nextId}`;
+}
+
+function profile(): Profile {
+  const s = getSession();
+  return {
+    id: YOU_ID,
+    displayName: s?.displayName || "Arjun",
+    avatarUrl: null,
+    interfaceLanguage: s?.interfaceLanguage ?? "en-IN",
+    preferredSpokenLanguage: s?.preferredSpokenLanguage ?? "en-IN",
+  };
+}
+
+function findMessage(messageId: string): ConversationMessage {
+  for (const list of Object.values(getDb().messages)) {
+    const found = list.find((m) => m.id === messageId);
+    if (found) return found;
+  }
+  throw new Error("Message not found");
+}
+
+const PIPELINE: MessageProcessingStatus[] = ["queued", "transcribing", "translating", "generating_audio", "ready"];
+const STEP_MS = 2200;
+const running = new Set<string>();
+
+const SAMPLE_TRANSCRIPT = "Sample transcript — real transcription starts once the backend is connected.";
+const SAMPLE_TRANSLATION = "Sample translation — real translation starts once the backend is connected.";
+
+/** Moves a message through the processing steps, filling in sample results as each finishes. */
+function advance(messageId: string) {
+  if (running.has(messageId) || typeof window === "undefined") return;
+  running.add(messageId);
+  const tick = () => {
+    const m = findMessage(messageId);
+    const index = PIPELINE.indexOf(m.processingStatus);
+    const next = PIPELINE[index + 1];
+    if (index === -1 || !next) {
+      running.delete(messageId);
+      return;
+    }
+    if (m.processingStatus === "transcribing" && !m.originalTranscript) {
+      m.originalTranscript = SAMPLE_TRANSCRIPT;
+    }
+    if (m.processingStatus === "translating" && m.translations.length === 0) {
+      const own = m.sender.id === YOU_ID;
+      const target = own ? "kn-IN" : profile().preferredSpokenLanguage;
+      m.translations = [
+        {
+          id: `${m.id}-tr`,
+          languageCode: target,
+          languageLabel: languageName(target),
+          translatedText:
+            m.id === "m5"
+              ? "I will make ellu bella for Sankranti. Tell me what you would like."
+              : m.id === "m4"
+                ? "It rained here today, so I stayed home and thought of all of you."
+                : SAMPLE_TRANSLATION,
+          status: "ready",
+          audioUrl: null,
+        },
+      ];
+    }
+    if (m.processingStatus === "generating_audio") {
+      for (const t of m.translations) {
+        t.audioUrl = DEMO_AUDIO;
+        t.audioDurationSec = Math.max(4, Math.round((m.durationSec ?? 8) * 0.8));
+      }
+    }
+    m.processingStatus = next;
+    delete m.failedSteps;
+    if (next === "ready") running.delete(messageId);
+    else window.setTimeout(tick, STEP_MS);
+  };
+  window.setTimeout(tick, STEP_MS);
+}
+
+function touchConversation(m: ConversationMessage) {
+  const conv = getDb().conversations.find((c) => c.id === m.conversationId);
+  if (!conv) return;
+  conv.lastMessage = {
+    senderName: "You",
+    snippet: m.type === "voice" ? `Voice message · ${formatDuration(m.durationSec ?? 0)}` : (m.textBody ?? ""),
+    type: m.type === "voice" ? "voice" : "text",
+    createdAt: m.createdAt,
+  };
+  const db = getDb();
+  db.conversations = [conv, ...db.conversations.filter((c) => c.id !== conv.id)];
+}
+
+function challengeById(enrolmentId: string): Challenge {
+  const found = Object.values(getDb().challenges).find((c) => c.enrolmentId === enrolmentId);
+  if (!found) throw new Error("Challenge not found");
+  return found;
+}
+
+function moveOn(challenge: Challenge, day: number, status: "completed" | "skipped") {
+  const current = challenge.days.find((d) => d.day === day);
+  if (!current) return;
+  current.status = status;
+  const next = challenge.days.find((d) => d.status === "upcoming");
+  if (next) next.status = "today";
+  else challenge.status = "completed";
+}
+
+const SAMPLE_OUTPUTS: Record<string, string> = {
+  "prompt-generation": "“What is a smell that instantly takes you back to your childhood home?”",
+  "transcript-recap":
+    "Meera asked whether Arjun has eaten and when he is visiting. Arjun plans to come home for Sankranti; Asha offered to make sesame laddoos.",
+  "structured-reply": '{\n  "tone": "warm",\n  "reply": "I would love ellu bella, Amma. Save some for me!",\n  "language": "en-IN"\n}',
+  "safe-content": '{\n  "label": "safe",\n  "confidence": 0.98,\n  "categories": []\n}',
+  similarity: '{\n  "dimensions": 768,\n  "cosine_similarity": 0.83\n}',
+};
+
+function hash(text: string): number {
+  let h = 0;
+  for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) % 9973;
+  return h;
+}
+
+export const mockService: BaatLoopService = {
+  async getProfile() {
+    await delay(120);
+    return profile();
+  },
+  async updateProfile(patch) {
+    await delay();
+    const next: Parameters<typeof updateSession>[0] = {};
+    if (patch.displayName !== undefined) next.displayName = patch.displayName;
+    if (patch.interfaceLanguage !== undefined) next.interfaceLanguage = patch.interfaceLanguage;
+    if (patch.preferredSpokenLanguage !== undefined) next.preferredSpokenLanguage = patch.preferredSpokenLanguage;
+    updateSession(next);
+    return profile();
+  },
+
+  async listCircles() {
+    await delay(150);
+    return clone(getDb().circles);
+  },
+  async createCircle(name) {
+    await delay();
+    const db = getDb();
+    const circle: FamilyCircle = { id: id("circle"), name, memberCount: 1, role: "owner" };
+    db.circles.push(circle);
+    db.members[circle.id] = [
+      {
+        id: YOU_ID,
+        displayName: profile().displayName,
+        relationship: null,
+        preferredLanguage: profile().preferredSpokenLanguage,
+        role: "owner",
+        lastActiveAt: new Date().toISOString(),
+        isYou: true,
+      },
+    ];
+    db.challenges[circle.id] = buildChallenge(circle.id, []);
+    return clone(circle);
+  },
+  async renameCircle(circleId, name) {
+    await delay();
+    const circle = getDb().circles.find((c) => c.id === circleId);
+    if (!circle) throw new Error("Circle not found");
+    circle.name = name;
+    return clone(circle);
+  },
+  async listMembers(circleId) {
+    await delay();
+    const members = clone(getDb().members[circleId] ?? []);
+    const me = profile();
+    return members.map((m) =>
+      m.isYou ? { ...m, displayName: me.displayName, preferredLanguage: me.preferredSpokenLanguage } : m,
+    );
+  },
+  async setMemberRole(circleId, memberId, role) {
+    await delay(200);
+    const member = getDb().members[circleId]?.find((m) => m.id === memberId);
+    if (member) member.role = role;
+  },
+  async removeMember(circleId, memberId) {
+    await delay();
+    const db = getDb();
+    db.members[circleId] = (db.members[circleId] ?? []).filter((m) => m.id !== memberId);
+    const circle = db.circles.find((c) => c.id === circleId);
+    if (circle) circle.memberCount = db.members[circleId]?.length ?? 0;
+  },
+  async getAdminSettings(circleId) {
+    await delay(150);
+    const db = getDb();
+    db.adminSettings[circleId] ??= { challengeEnabled: true, challengeReminders: false, inviteExpiryDays: 7 };
+    return clone(db.adminSettings[circleId]);
+  },
+  async updateAdminSettings(circleId, patch) {
+    await delay(200);
+    const db = getDb();
+    const current = db.adminSettings[circleId] ?? { challengeEnabled: true, challengeReminders: false, inviteExpiryDays: 7 };
+    db.adminSettings[circleId] = { ...current, ...patch };
+    return clone(db.adminSettings[circleId]);
+  },
+
+  async listInvites(circleId) {
+    await delay(200);
+    return clone(getDb().invites[circleId] ?? []);
+  },
+  async createInvite(circleId) {
+    await delay(500);
+    const db = getDb();
+    const days = db.adminSettings[circleId]?.inviteExpiryDays ?? 7;
+    const invite = {
+      id: id("inv"),
+      token: `demo-${Math.random().toString(36).slice(2, 8)}`,
+      createdAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + days * 86_400_000).toISOString(),
+      maxUses: 5,
+      uses: 0,
+      status: "active" as const,
+    };
+    db.invites[circleId] = [invite, ...(db.invites[circleId] ?? [])];
+    return clone(invite);
+  },
+  async revokeInvite(circleId, inviteId) {
+    await delay(250);
+    const invite = getDb().invites[circleId]?.find((i) => i.id === inviteId);
+    if (invite) invite.status = "revoked";
+  },
+  async getInvitePreview(token) {
+    await delay();
+    const revoked = Object.values(getDb().invites)
+      .flat()
+      .some((i) => i.token === token && i.status !== "active");
+    return {
+      circleName: "The Rao Family",
+      invitedBy: "Meera",
+      memberNames: ["Meera", "Asha", "Ravi"],
+      valid: token.startsWith("demo-") && !revoked,
+    };
+  },
+  async acceptInvite(token) {
+    await delay(500);
+    if (!token.startsWith("demo-")) throw new Error("Invite is no longer valid");
+    const circle = getDb().circles[0];
+    if (!circle) throw new Error("Circle not found");
+    return clone(circle);
+  },
+
+  async listConversations(circleId) {
+    await delay();
+    return clone(getDb().conversations.filter((c) => c.circleId === circleId));
+  },
+  async createConversation(circleId, title) {
+    await delay();
+    const db = getDb();
+    const conversation = {
+      id: id("conv"),
+      circleId,
+      title,
+      memberIds: (db.members[circleId] ?? []).map((m) => m.id),
+      lastMessage: null,
+      unreadCount: 0,
+    };
+    db.conversations.unshift(conversation);
+    db.messages[conversation.id] = [];
+    return clone(conversation);
+  },
+  async getConversation(conversationId) {
+    await delay(150);
+    const found = getDb().conversations.find((c) => c.id === conversationId);
+    if (found) found.unreadCount = 0;
+    return found ? clone(found) : null;
+  },
+  async listMessages(conversationId) {
+    await delay(200);
+    const list = getDb().messages[conversationId] ?? [];
+    for (const m of list) {
+      if (m.processingStatus !== "ready" && m.processingStatus !== "partial" && m.processingStatus !== "failed") {
+        advance(m.id);
+      }
+    }
+    const me = profile();
+    return clone(list).map((m) =>
+      m.sender.id === YOU_ID ? { ...m, sender: { ...m.sender, displayName: me.displayName } } : m,
+    );
+  },
+  async sendTextMessage(conversationId, text, attachmentName) {
+    await delay(350);
+    const me = profile();
+    const message: ConversationMessage = {
+      id: id("m"),
+      conversationId,
+      sender: { id: YOU_ID, displayName: me.displayName },
+      type: "text",
+      textBody: text,
+      attachmentName: attachmentName ?? null,
+      sourceLanguage: me.preferredSpokenLanguage,
+      translations: [],
+      processingStatus: "ready",
+      createdAt: new Date().toISOString(),
+    };
+    (getDb().messages[conversationId] ??= []).push(message);
+    touchConversation(message);
+    return clone(message);
+  },
+  async sendVoiceMessage(conversationId, upload, onProgress) {
+    for (let step = 1; step <= 8; step += 1) {
+      await delay(160);
+      onProgress?.(step / 8);
+    }
+    const me = profile();
+    const message: ConversationMessage = {
+      id: id("m"),
+      conversationId,
+      sender: { id: YOU_ID, displayName: me.displayName },
+      type: "voice",
+      textBody: upload.caption?.trim() || null,
+      originalAudioUrl: URL.createObjectURL(upload.blob),
+      durationSec: upload.durationSec,
+      originalTranscript: null,
+      sourceLanguage: me.preferredSpokenLanguage,
+      translations: [],
+      processingStatus: "queued",
+      createdAt: new Date().toISOString(),
+    };
+    (getDb().messages[conversationId] ??= []).push(message);
+    touchConversation(message);
+    advance(message.id);
+    return clone(message);
+  },
+  async retryMessage(messageId) {
+    await delay(250);
+    const m = findMessage(messageId);
+    const steps = m.failedSteps ?? [];
+    m.processingStatus = steps.includes("transcript")
+      ? "transcribing"
+      : steps.includes("translation")
+        ? "translating"
+        : "generating_audio";
+    delete m.failedSteps;
+    advance(m.id);
+    return clone(m);
+  },
+  async suggestReplies() {
+    await delay(700);
+    return [
+      "That sounds lovely — I can't wait to be home.",
+      "Thank you! Tell me how your day went too.",
+      "I'll call this weekend so we can talk properly.",
+    ];
+  },
+
+  async getDailyPrompt(_circleId, index) {
+    await delay(200);
+    const i = ((index % DAILY_PROMPTS.length) + DAILY_PROMPTS.length) % DAILY_PROMPTS.length;
+    return { id: `prompt-${i}`, question: DAILY_PROMPTS[i] ?? "" };
+  },
+  async getChallenge(circleId) {
+    await delay();
+    const db = getDb();
+    db.challenges[circleId] ??= buildChallenge(circleId, []);
+    return clone(db.challenges[circleId]);
+  },
+  async completeChallengeDay(enrolmentId, day, conversationId) {
+    await delay();
+    const challenge = challengeById(enrolmentId);
+    const target = challenge.days.find((d) => d.day === day);
+    if (target && conversationId) target.linkedConversationId = conversationId;
+    moveOn(challenge, day, "completed");
+    challenge.circleMoments += 1;
+    const name = profile().displayName;
+    if (!challenge.participantNames.includes(name) && !challenge.participantNames.includes("Arjun")) {
+      challenge.participantNames.push(name);
+    }
+    return clone(challenge);
+  },
+  async skipChallengeDay(enrolmentId, day) {
+    await delay(250);
+    const challenge = challengeById(enrolmentId);
+    moveOn(challenge, day, "skipped");
+    return clone(challenge);
+  },
+  async setChallengePaused(enrolmentId, paused) {
+    await delay(250);
+    const challenge = challengeById(enrolmentId);
+    if (challenge.status !== "completed") challenge.status = paused ? "paused" : "active";
+    return clone(challenge);
+  },
+  async restartChallenge(enrolmentId) {
+    await delay();
+    const challenge = challengeById(enrolmentId);
+    const fresh = buildChallenge(challenge.circleId, challenge.participantNames);
+    fresh.circleMoments = challenge.circleMoments;
+    getDb().challenges[challenge.circleId] = fresh;
+    return clone(fresh);
+  },
+
+  async listDocuments(circleId) {
+    await delay();
+    return clone(getDb().documents.filter((d) => d.circleId === circleId));
+  },
+  async uploadDocument(circleId, file) {
+    await delay(600);
+    const isImage = file.type.startsWith("image/");
+    const doc: FamilyDocument = {
+      id: id("doc"),
+      circleId,
+      name: file.name,
+      category: "document",
+      fileType: isImage ? "image" : file.type === "application/pdf" ? "pdf" : "text",
+      uploadedBy: profile().displayName,
+      createdAt: new Date().toISOString(),
+      status: "processing",
+      parsedText: null,
+      extracted: null,
+      reviewed: false,
+    };
+    getDb().documents.unshift(doc);
+    window.setTimeout(() => {
+      doc.status = "ready";
+      doc.parsedText = "Sample extracted text — real document reading starts once the backend is connected.";
+      doc.extracted = { eventName: "", date: "", time: "", location: "" };
+    }, 4000);
+    return clone(doc);
+  },
+  async saveDocumentFields(documentId, fields) {
+    await delay();
+    const doc = getDb().documents.find((d) => d.id === documentId);
+    if (!doc) throw new Error("Document not found");
+    doc.extracted = fields;
+    doc.reviewed = true;
+    return clone(doc);
+  },
+  async deleteDocument(documentId) {
+    await delay(250);
+    const db = getDb();
+    db.documents = db.documents.filter((d) => d.id !== documentId);
+  },
+
+  async getSettings() {
+    await delay(200);
+    return clone(getDb().settings);
+  },
+  async updateSettings(patch) {
+    await delay(200);
+    const db = getDb();
+    db.settings = { ...db.settings, ...patch };
+    return clone(db.settings);
+  },
+  async listNotifications() {
+    await delay(150);
+    return clone(getDb().notifications);
+  },
+
+  async listModels() {
+    await delay(250);
+    return clone(getDb().models);
+  },
+  async runModelTest(modelId, testCaseId, input) {
+    const seed = hash(modelId + testCaseId);
+    await delay(500 + (seed % 900));
+    const output = SAMPLE_OUTPUTS[testCaseId] ?? "Sample output";
+    return {
+      modelId,
+      latencyMs: 380 + (seed % 1400),
+      inputTokens: Math.max(8, Math.round(input.length / 4)),
+      outputTokens: Math.round(output.length / 4),
+      output,
+    };
+  },
+};

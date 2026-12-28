@@ -1,0 +1,193 @@
+/** Shared, backend-agnostic types. The FastAPI backend maps provider payloads into these shapes. */
+export type LanguageCode = string;
+
+export type MessageProcessingStatus =
+  | "queued"
+  | "transcribing"
+  | "translating"
+  | "generating_audio"
+  | "ready"
+  | "partial"
+  | "failed";
+
+export type CircleRole = "owner" | "admin" | "member";
+
+export interface Profile {
+  id: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  interfaceLanguage: LanguageCode;
+  preferredSpokenLanguage: LanguageCode;
+}
+
+export interface FamilyCircle {
+  id: string;
+  name: string;
+  avatarUrl?: string | null;
+  memberCount: number;
+  role: CircleRole;
+}
+
+export interface FamilyMember {
+  id: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  relationship?: string | null;
+  preferredLanguage: LanguageCode;
+  role: CircleRole;
+  lastActiveAt: string;
+  isYou: boolean;
+}
+
+export interface Invite {
+  id: string;
+  token: string;
+  createdAt: string;
+  expiresAt: string;
+  maxUses: number;
+  uses: number;
+  status: "active" | "revoked" | "expired";
+}
+
+export interface InvitePreview {
+  circleName: string;
+  invitedBy: string;
+  memberNames: string[];
+  valid: boolean;
+}
+
+export interface MessageTranslation {
+  id: string;
+  languageCode: LanguageCode;
+  languageLabel: string;
+  translatedText: string;
+  status: "queued" | "ready" | "failed";
+  audioUrl?: string | null;
+  audioDurationSec?: number | null;
+}
+
+export type FailedStep = "transcript" | "translation" | "audio";
+
+export interface ConversationMessage {
+  id: string;
+  conversationId: string;
+  sender: { id: string; displayName: string; avatarUrl?: string | null };
+  type: "voice" | "text" | "system";
+  textBody?: string | null;
+  attachmentName?: string | null;
+  originalAudioUrl?: string | null;
+  durationSec?: number | null;
+  originalTranscript?: string | null;
+  sourceLanguage?: LanguageCode | null;
+  translations: MessageTranslation[];
+  processingStatus: MessageProcessingStatus;
+  failedSteps?: FailedStep[];
+  createdAt: string;
+}
+
+export interface Conversation {
+  id: string;
+  circleId: string;
+  title: string;
+  memberIds: string[];
+  lastMessage: {
+    senderName: string;
+    snippet: string;
+    type: "voice" | "text";
+    createdAt: string;
+  } | null;
+  unreadCount: number;
+}
+
+export interface DailyPrompt {
+  id: string;
+  question: string;
+}
+
+export type ChallengeDayStatus = "completed" | "skipped" | "today" | "upcoming";
+
+export interface ChallengeDay {
+  day: number;
+  title: string;
+  example: string;
+  status: ChallengeDayStatus;
+  linkedConversationId?: string | null;
+}
+
+export interface Challenge {
+  enrolmentId: string;
+  circleId: string;
+  status: "active" | "paused" | "completed";
+  days: ChallengeDay[];
+  /** Collective, non-competitive count of moments the whole circle has shared. */
+  circleMoments: number;
+  participantNames: string[];
+}
+
+export interface ExtractedFields {
+  eventName: string;
+  date: string;
+  time: string;
+  location: string;
+}
+
+export interface FamilyDocument {
+  id: string;
+  circleId: string;
+  name: string;
+  category: "document" | "media" | "moment";
+  fileType: "pdf" | "image" | "audio" | "video" | "text";
+  uploadedBy: string;
+  createdAt: string;
+  status: "processing" | "ready" | "failed";
+  parsedText?: string | null;
+  extracted?: ExtractedFields | null;
+  reviewed: boolean;
+}
+
+export interface UserSettings {
+  defaultOutgoingLanguage: LanguageCode;
+  translationStyle: "natural" | "literal";
+  autoTranslatedAudio: boolean;
+  defaultVoice: string;
+  playbackSpeed: number;
+  profileVisibility: "circle" | "admins";
+  notifyNewMessages: boolean;
+  notifyChallenge: boolean;
+  quietHoursEnabled: boolean;
+  quietFrom: string;
+  quietTo: string;
+}
+
+export interface CircleAdminSettings {
+  challengeEnabled: boolean;
+  challengeReminders: boolean;
+  inviteExpiryDays: number;
+}
+
+export type ModelType = "chat" | "decision" | "embedding";
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  family: string;
+  type: ModelType;
+  access: "enabled" | "not_enabled";
+  providerStatus: "operational" | "degraded";
+}
+
+export interface ModelRunResult {
+  modelId: string;
+  latencyMs: number;
+  inputTokens: number;
+  outputTokens: number;
+  output: string;
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  conversationId?: string | null;
+}
