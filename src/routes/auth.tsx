@@ -44,11 +44,49 @@ function AuthPage() {
   const [show, setShow] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const supabaseUrl = ((import.meta.env["VITE_SUPABASE_URL"] as string | undefined) ?? "").trim().replace(/\/+$/, "");
+  const supabaseAnon = ((import.meta.env["VITE_SUPABASE_ANON_KEY"] as string | undefined) ?? "").trim();
+  const hasSupabase = Boolean(supabaseUrl && supabaseAnon);
+
+  const requestPasswordReset = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setErrors({ email: "Enter your email address first so we can send a reset link." });
+      return;
+    }
+    setErrors({});
+    if (DEMO_MODE || !hasSupabase) {
+      setAuthNotice("Password reset emails are available once Supabase Auth is configured.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const resp = await fetch(`${supabaseUrl}/auth/v1/recover`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: supabaseAnon },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      if (!resp.ok) {
+        setAuthError("Could not send the reset link right now. Please try again.");
+      } else {
+        setAuthNotice("If an account exists for that email, we sent a password reset link.");
+      }
+    } catch {
+      setAuthError("We couldn't reach the authentication service. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    setAuthNotice(null);
     const next: Errors = {};
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "Enter a valid email address.";
     if (password.length < 8) next.password = "Use at least 8 characters.";
@@ -69,11 +107,11 @@ function AuthPage() {
     }
 
     try {
-      const supabaseUrl = ((import.meta.env["VITE_SUPABASE_URL"] as string | undefined) ?? "").trim().replace(/\/+$/, "");
-      const supabaseAnon = ((import.meta.env["VITE_SUPABASE_ANON_KEY"] as string | undefined) ?? "").trim();
       let accessToken: string;
+      let refreshToken: string | undefined;
+      let expiresIn: number | undefined;
 
-      if (supabaseUrl && supabaseAnon) {
+      if (hasSupabase) {
         const endpoint = signup ? `${supabaseUrl}/auth/v1/signup` : `${supabaseUrl}/auth/v1/token?grant_type=password`;
         const resp = await fetch(endpoint, {
           method: "POST",
@@ -83,24 +121,50 @@ function AuthPage() {
           },
           body: JSON.stringify({ email: cleanEmail, password }),
         });
-        const data = (await resp.json()) as { access_token?: string; msg?: string; error_description?: string };
-        if (!resp.ok || !data.access_token) {
+        const data = (await resp.json()) as {
+          access_token?: string;
+          refresh_token?: string;
+          expires_in?: number;
+          id?: string;
+          msg?: string;
+          error_description?: string;
+        };
+        if (!resp.ok) {
+          setAuthError(data.error_description ?? data.msg ?? "Could not sign in. Check your credentials.");
+          setBusy(false);
+          return;
+        }
+        if (!data.access_token) {
+          // Email confirmation is enabled in Supabase: signup succeeded, wait for user to verify.
+          if (signup) {
+            setAuthNotice("Account created! Check your email to confirm your address, then sign in.");
+            setBusy(false);
+            return;
+          }
           setAuthError(data.error_description ?? data.msg ?? "Could not sign in. Check your credentials.");
           setBusy(false);
           return;
         }
         accessToken = data.access_token;
+        refreshToken = data.refresh_token;
+        expiresIn = data.expires_in;
       } else {
         // Local dev FastAPI auth mode (requires ALLOW_DEV_AUTH=true on the backend).
         const slug = cleanEmail.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "user";
         accessToken = `dev:${slug}:${cleanEmail}`;
       }
 
-      startSession(cleanEmail, !signup, { accessToken, circleId: "" });
+      const tokenOpts = {
+        accessToken,
+        ...(refreshToken ? { refreshToken } : {}),
+        ...(expiresIn ? { expiresIn } : {}),
+        circleId: "",
+      };
+      startSession(cleanEmail, !signup, tokenOpts);
       const circles = await service.listCircles();
       const firstCircle = circles[0];
       if (firstCircle) {
-        startSession(cleanEmail, true, { accessToken, circleId: firstCircle.id });
+        startSession(cleanEmail, true, { ...tokenOpts, circleId: firstCircle.id });
       }
       if (invite) void navigate({ to: "/invite/$token", params: { token: invite } });
       else if (signup || !firstCircle) void navigate({ to: "/onboarding" });
@@ -219,6 +283,11 @@ function AuthPage() {
               ) : null}
             </div>
           ) : null}
+          {authNotice ? (
+            <p className="rounded-xl bg-sage-soft p-3 text-sm font-medium text-ink" role="status">
+              {authNotice}
+            </p>
+          ) : null}
           {authError ? (
             <p className="rounded-xl bg-destructive/10 p-3 text-sm font-medium text-destructive" role="alert">
               {authError}
@@ -228,6 +297,18 @@ function AuthPage() {
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
             {busy ? "One moment…" : "Continue"}
           </Button>
+          {!signup ? (
+            <div className="text-center">
+              <button
+                type="button"
+                className="min-h-11 cursor-pointer text-sm font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline"
+                disabled={busy}
+                onClick={() => void requestPasswordReset()}
+              >
+                Forgot password?
+              </button>
+            </div>
+          ) : null}
         </form>
       </main>
     </div>
