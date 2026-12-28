@@ -272,5 +272,8 @@ export interface BaatLoopService {
     circleId: string;
     actionType: "create_family_quest" | "propose_memory" | "create_three_generations_activity";
     payload: Record<string, unknown>;
+    messageId?: string;
+    actionId?: string;
   }): Promise<ChatActionConfirmResult>;
+  dismissChatAction(input: { messageId: string; actionId: string }): Promise<void>;
 }

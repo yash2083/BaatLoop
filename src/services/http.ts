@@ -337,4 +337,7 @@ export const httpService: BaatLoopService = {
     return hydrateChatMessageUrls(await apiUpload<ChatMessage>(`${V1}/chat/voice-query`, form));
   },
   confirmChatAction: (input) => apiRequest(`${V1}/chat/actions/confirm`, { method: "POST", body: input }),
+  dismissChatAction: async (input) => {
+    await apiRequest(`${V1}/chat/actions/dismiss`, { method: "POST", body: input });
+  },
 };

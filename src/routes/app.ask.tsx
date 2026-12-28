@@ -226,24 +226,61 @@ function AskBaatLoopPage() {
   });
 
   const confirmAction = useMutation({
-    mutationFn: (preview: ChatActionPreview) =>
+    mutationFn: ({ messageId, preview }: { messageId: string; preview: ChatActionPreview }) =>
       service.confirmChatAction({
         circleId,
         actionType: preview.actionType,
         payload: preview.payload,
+        messageId,
+        actionId: preview.actionId,
       }),
-    onSuccess: async (res, preview) => {
-      setDismissedActions((prev) => [...prev, preview.actionId]);
+    onSuccess: async (res, { messageId, preview }) => {
+      setLocalMessages((prev) =>
+        prev.map((m) =>
+          m.id !== messageId
+            ? m
+            : {
+                ...m,
+                suggestedActions: m.suggestedActions.map((a) =>
+                  a.actionId === preview.actionId
+                    ? { ...a, status: "approved" as const, createdId: res.createdId, redirectTo: res.redirectTo }
+                    : a,
+                ),
+              },
+        ),
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["quests", circleId] }),
         queryClient.invalidateQueries({ queryKey: ["memories", circleId] }),
         queryClient.invalidateQueries({ queryKey: ["three-generations", circleId] }),
+        queryClient.invalidateQueries({ queryKey: ["chat-session", activeSessionId] }),
       ]);
       toast.success(`Created: ${res.title}`, {
         action: { label: "Open", onClick: () => void navigate({ to: res.redirectTo as never }) },
       });
     },
     onError: (err) => toast.error("Could not complete action", { description: friendlyError(err) }),
+  });
+
+  const dismissAction = useMutation({
+    mutationFn: ({ messageId, actionId }: { messageId: string; actionId: string }) =>
+      service.dismissChatAction({ messageId, actionId }),
+    onSuccess: (_r, { messageId, actionId }) => {
+      setDismissedActions((prev) => [...prev, actionId]);
+      setLocalMessages((prev) =>
+        prev.map((m) =>
+          m.id !== messageId
+            ? m
+            : {
+                ...m,
+                suggestedActions: m.suggestedActions.map((a) =>
+                  a.actionId === actionId ? { ...a, status: "dismissed" as const } : a,
+                ),
+              },
+        ),
+      );
+    },
+    onError: (err) => toast.error("Could not dismiss action", { description: friendlyError(err) }),
   });
 
   const toggleRecording = async () => {
@@ -273,7 +310,20 @@ function AskBaatLoopPage() {
 
   const sessionListUI = (
     <div className="flex h-full flex-col gap-3">
-      <Button className="w-full" disabled={newSession.isPending || !circleId} onClick={() => newSession.mutate()}>
+      <Button
+        className="w-full"
+        disabled={newSession.isPending || !circleId}
+        onClick={() => {
+          // Reuse current empty session instead of spawning duplicate blank chats.
+          if (localMessages.length === 0 && activeSessionId) {
+            setSelectedDocId("__all__");
+            setInput("");
+            setHistoryOpen(false);
+            return;
+          }
+          newSession.mutate();
+        }}
+      >
         <Plus aria-hidden="true" />
         New chat
       </Button>
@@ -440,38 +490,75 @@ function AskBaatLoopPage() {
                   <p className="text-xs text-meta">{m.ttsUnavailableReason}</p>
                 ) : null}
 
-                {/* Action Preview Cards (require explicit approval!) */}
-                {m.suggestedActions.filter((a) => !dismissedActions.includes(a.actionId)).map((a) => (
-                  <div key={a.actionId} className="rounded-xl border border-terracotta/40 bg-surface-warm p-3.5">
-                    <div className="flex items-start gap-2">
-                      {a.actionType === "create_family_quest" ? (
-                        <Compass className="mt-0.5 size-4 shrink-0 text-terracotta-dark" aria-hidden="true" />
-                      ) : (
-                        <BookHeart className="mt-0.5 size-4 shrink-0 text-sage-deep" aria-hidden="true" />
+                {/* Action Preview Cards (require explicit approval; status persists server-side!) */}
+                {m.suggestedActions
+                  .filter((a) => a.status !== "dismissed" && !dismissedActions.includes(a.actionId))
+                  .map((a) => (
+                    <div
+                      key={a.actionId}
+                      className={cn(
+                        "rounded-xl border p-3.5",
+                        a.status === "approved"
+                          ? "border-sage/50 bg-sage-soft/70"
+                          : "border-terracotta/40 bg-surface-warm",
                       )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold tracking-wide text-terracotta-dark uppercase">
-                          Proposed action · requires your approval
-                        </p>
-                        <p className="mt-0.5 font-bold text-ink">{a.title}</p>
-                        <p className="mt-1 text-xs text-ink-soft">{a.summary}</p>
+                    >
+                      <div className="flex items-start gap-2">
+                        {a.actionType === "create_family_quest" ? (
+                          <Compass className="mt-0.5 size-4 shrink-0 text-terracotta-dark" aria-hidden="true" />
+                        ) : (
+                          <BookHeart className="mt-0.5 size-4 shrink-0 text-sage-deep" aria-hidden="true" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={cn(
+                              "text-xs font-semibold tracking-wide uppercase",
+                              a.status === "approved" ? "text-sage-deep" : "text-terracotta-dark",
+                            )}
+                          >
+                            {a.status === "approved"
+                              ? "Approved & created"
+                              : "Proposed action · requires your approval"}
+                          </p>
+                          <p className="mt-0.5 font-bold text-ink">{a.title}</p>
+                          <p className="mt-1 text-xs text-ink-soft">{a.summary}</p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {a.status === "approved" ? (
+                          <>
+                            <StatusBadge tone="positive" icon={CheckCircle2}>
+                              Created
+                            </StatusBadge>
+                            {a.redirectTo ? (
+                              <Button asChild size="sm" variant="outline">
+                                <Link to={a.redirectTo as never}>Open</Link>
+                              </Button>
+                            ) : null}
+                          </>
+                        ) : (
+                          <>
+                            <Button
+                              size="sm"
+                              disabled={confirmAction.isPending}
+                              onClick={() => confirmAction.mutate({ messageId: m.id, preview: a })}
+                            >
+                              <CheckCircle2 aria-hidden="true" />
+                              Approve & Create
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={dismissAction.isPending}
+                              onClick={() => dismissAction.mutate({ messageId: m.id, actionId: a.actionId })}
+                            >
+                              Dismiss
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <Button size="sm" disabled={confirmAction.isPending} onClick={() => confirmAction.mutate(a)}>
-                        <CheckCircle2 aria-hidden="true" />
-                        Approve & Create
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setDismissedActions((prev) => [...prev, a.actionId])}
-                      >
-                        Dismiss
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+                  ))}
 
                 {/* Citations */}
                 {(m.sourceMemories.length > 0 || m.supportingDocuments.length > 0) ? (

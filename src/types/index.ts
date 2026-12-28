@@ -622,6 +622,9 @@ export interface ChatActionPreview {
   title: string;
   summary: string;
   payload: Record<string, unknown>;
+  status?: "pending" | "approved" | "dismissed";
+  createdId?: string | null;
+  redirectTo?: string | null;
 }
 
 export interface ChatMessage {

@@ -799,12 +799,22 @@ class ChatActionPreviewOut(CamelModel):
     title: str
     summary: str
     payload: dict[str, object]
+    status: Literal["pending", "approved", "dismissed"] = "pending"
+    created_id: str | None = None
+    redirect_to: str | None = None
 
 
 class ChatActionConfirmIn(CamelModel):
     circle_id: str = Field(min_length=1, max_length=128)
     action_type: Literal["create_family_quest", "propose_memory", "create_three_generations_activity"]
     payload: dict[str, object]
+    message_id: str | None = None
+    action_id: str | None = None
+
+
+class ChatActionDismissIn(CamelModel):
+    message_id: str = Field(min_length=1, max_length=128)
+    action_id: str = Field(min_length=1, max_length=128)
 
 
 class ChatMessageOut(CamelModel):

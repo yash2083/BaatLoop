@@ -854,4 +854,5 @@ export const mockService: BaatLoopService = {
   async confirmChatAction() {
     throw new Error("Connect the backend to confirm actions.");
   },
+  async dismissChatAction() {},
 };

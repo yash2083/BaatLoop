@@ -64,7 +64,8 @@ ASK_BAATLOOP_TOOLS: list[dict[str, Any]] = [
             "name": "propose_memory",
             "description": (
                 "Propose saving a new structured family memory for explicit user review and approval. "
-                "Use when the user explicitly asks to remember or save a family recipe, story, tradition, or fact."
+                "Use when the user explicitly asks to remember or save a family recipe, story, tradition, or fact. "
+                "CRITICAL: Copy `content` strictly from the user's CURRENT message ONLY — never reuse text from earlier conversation turns."
             ),
             "parameters": {
                 "type": "object",

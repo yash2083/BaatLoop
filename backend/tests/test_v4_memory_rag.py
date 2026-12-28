@@ -281,10 +281,47 @@ async def test_ask_baatloop_rag_abstention_voice_and_tool_confirm(client):
         await ac.post(
             "/api/v1/chat/actions/confirm",
             headers=auth("yash"),
-            json={"circleId": cid, "actionType": preview["actionType"], "payload": preview["payload"]},
+            json={
+                "circleId": cid,
+                "actionType": preview["actionType"],
+                "payload": preview["payload"],
+                "messageId": tool_reply["id"],
+                "actionId": preview["actionId"],
+            },
         )
     ).json()
     assert confirmed["redirectTo"] == "/app/quests"
+
+    # Confirm action card approval persists across session reload (no duplicate button!).
+    reloaded = (await ac.get(f"/api/v1/chat/sessions/{sid}", headers=auth("yash"))).json()
+    reloaded_msg = next(m for m in reloaded["messages"] if m["id"] == tool_reply["id"])
+    assert reloaded_msg["suggestedActions"][0]["status"] == "approved"
+    assert reloaded_msg["suggestedActions"][0]["redirectTo"] == "/app/quests"
+
+    # Cross-turn bleed guard: if LLM copies unrelated earlier turn content, fall back to latest user text.
+    app.dependency_overrides[get_chat_llm] = lambda: FakeChatToolLlm(
+        text="",
+        tool_calls=[
+            ToolCallItem(
+                id="tc-bleed",
+                name="propose_memory",
+                arguments={
+                    "title": "Sunday Evening Masala Chai Tradition",
+                    "content": "During Chhath Puja, we wake up before sunrise and offer arghya by the riverbank.",
+                    "category": "tradition",
+                },
+            )
+        ],
+    )
+    bleed_reply = (
+        await ac.post(
+            f"/api/v1/chat/sessions/{sid}/messages",
+            headers=auth("yash"),
+            json={"text": "Please remember this family tradition: we drink masala chai together every Sunday evening."},
+        )
+    ).json()
+    assert "masala chai" in bleed_reply["suggestedActions"][0]["payload"]["content"].lower()
+    assert "chhath puja" not in bleed_reply["suggestedActions"][0]["payload"]["content"].lower()
 
     # Private chat session isolated from other family members.
     assert (await ac.get(f"/api/v1/chat/sessions/{sid}", headers=auth("mother"))).status_code == 403
