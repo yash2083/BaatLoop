@@ -25,7 +25,7 @@ All 10 signed-in sections are accessible from the scrollable desktop sidebar and
 flowchart TB
   subgraph Client["Frontend (src/) — TanStack Start + React 19 + TS"]
     UI["UI Routes & Components<br/>(Home, Connect, Chains, Ask, Memories,<br/>Quests, Three Generations, Relay)"]
-    SVC["service Layer (src/services/)<br/>TanStack Query"]
+    SVC["Service Layer (src/services/)<br/>TanStack Query"]
     MOCK["Demo Mode (src/services/mock)<br/>Local sample data when VITE_API_BASE_URL is unset"]
     HTTP["API Client (src/lib/api/client.ts)<br/>Auth header & error mapping"]
     LKCLIENT["livekit-client (WebRTC)<br/>Audio/video media streams"]
@@ -146,7 +146,7 @@ npx tsc --noEmit
 npm test
 npm run build
 
-# Backend — 58/58 pytest passed
+# Backend — 59/59 pytest passed
 cd backend
 pytest
 ```
