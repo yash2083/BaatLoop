@@ -3,7 +3,25 @@
 BaatLoop is an AI-powered multilingual family connection and memory platform built for the Sarvam Year-End Hackathon (*Call Family More* track). It integrates **in-app audio/video calling** (LiveKit SFU — **no PSTN/telephony required**), **AI Conversation Nudges**, **AI Call Companion**, **Voice Chains**, **Ask Grandma**, **Family Call Challenges**, and a transparent **Family Connection Score** right alongside the **Family Memory Engine**, **Ask BaatLoop**, **Family Quests**, **Conversations**, and **Three Generations**.
 
 > **Live app:** [baatloop.vercel.app](https://baatloop.vercel.app) · **API health:** [baatloop-api.onrender.com/health](https://baatloop-api.onrender.com/health)  
-> **Documentation:** [prd.md](prd.md) · [buildplan.md](buildplan.md) · [design.md](design.md) · *(legacy optional PSTN guide: [docs/sarvam-voice-agent-setup.md](docs/sarvam-voice-agent-setup.md))*
+> **Demo script:** [demo script.md](demo%20script.md) · **Audio sample:** [baatloop-bulbul-sample.wav](https://baatloop.vercel.app/demo-audio/baatloop-bulbul-sample.wav)
+
+## Demo login (for judges)
+
+1. *(Optional warm-up)* Open [baatloop-api.onrender.com/health](https://baatloop-api.onrender.com/health) ~30 seconds before signing in if the Render free-tier backend is asleep.
+2. Go to [baatloop.vercel.app/auth?mode=login](https://baatloop.vercel.app/auth?mode=login) and stay on the **Sign in** tab.
+3. Sign in with the dedicated, isolated judge account *(passwords are provided privately in the hackathon submission form so public bots cannot exhaust shared Sarvam credits or alter the seeded circle)*:
+   - **Primary login (Owner — `Aarav Sharma`, English):** `judge@baatloop.app`
+   - **Optional 2nd login (for 2-device WebRTC calling — `Nani`, Hindi):** `nani.demo@baatloop.app`
+4. Explore the seeded **`Sharma Demo Family`** circle (6 members across English, Hindi, Bengali, and Kannada):
+   - **Home (`/app/home`):** AI Conversation Nudges, Ask Grandma weekly prompt, 7-Day Reconnect Challenge (`1 of 7 done`), and Family Connection Score (`57 / 100`).
+   - **Connect (`/app/connect`):** LiveKit Cloud audio/video calling, 2 scheduled calls, and optional AI Call Companion starters.
+   - **Conversations & Voice Chains (`/app/conversations`, `/app/chains`):** Playable Hindi, Kannada, and Bengali voice notes with translations + a forwarded single-message Voice Chain.
+   - **Family Memories & Ask BaatLoop (`/app/memories`, `/app/ask`):** 7 approved memories (including a `Private` note), 2 pending drafts to approve/reject, and 2 grounded cross-lingual RAG chats with source citations.
+   - **Three Generations (`/app/three-generations`):** Completed Sunday Perspective Map + playable 55s AI-narrated **Family Roundtable** WAV, plus an open `Technology` prompt waiting for Aarav's reply.
+   - **Family Library & Quests (`/app/library`, `/app/quests`):** Indexed recipe/heritage booklet (`Sharma_Family_Monsoon_Booklet.txt`), 6 Call Challenges, and 1 completed quest with badge.
+   - *(Note: `/dev/model-lab` intentionally returns `403` for non-developer accounts.)*
+
+**Prefer a fresh account?** Switch to **Create account** on the login screen — signup uses instant server-side confirmation so you can create your own private family circle immediately.
 
 ## Core experiences (v5.0)
 
