@@ -6,7 +6,28 @@ import { X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-const Dialog = DialogPrimitive.Root;
+const DialogOpenerContext = React.createContext<React.MutableRefObject<HTMLElement | null> | null>(null);
+
+const Dialog = ({ open, ...props }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root>) => {
+  const openerRef = React.useRef<HTMLElement | null>(null);
+  const wasOpenRef = React.useRef(false);
+
+  // Capture the opener right as controlled `open` transitions false -> true,
+  // BEFORE DialogPortal mounts FocusScope and moves focus inside the dialog.
+  if (open && !wasOpenRef.current && typeof document !== "undefined") {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) {
+      openerRef.current = active;
+    }
+  }
+  wasOpenRef.current = Boolean(open);
+
+  return (
+    <DialogOpenerContext.Provider value={openerRef}>
+      <DialogPrimitive.Root {...(open !== undefined ? { open } : {})} {...props} />
+    </DialogOpenerContext.Provider>
+  );
+};
 
 const DialogTrigger = DialogPrimitive.Trigger;
 
@@ -33,12 +54,7 @@ const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ className, children, onCloseAutoFocus, ...props }, ref) => {
-  // Capture the opener synchronously during render, BEFORE Radix FocusScope moves focus inside the dialog.
-  const [opener] = React.useState<HTMLElement | null>(() => {
-    if (typeof document === "undefined") return null;
-    const active = document.activeElement;
-    return active instanceof HTMLElement && active !== document.body ? active : null;
-  });
+  const openerRef = React.useContext(DialogOpenerContext);
 
   return (
     <DialogPortal>
@@ -47,9 +63,10 @@ const DialogContent = React.forwardRef<
         ref={ref}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event);
-          if (!event.defaultPrevented && opener && opener.isConnected) {
+          const target = openerRef?.current;
+          if (!event.defaultPrevented && target && target.isConnected) {
             event.preventDefault();
-            const target = opener;
+            openerRef.current = null;
             // Defer past Radix/aria-hidden unmount cleanup so focus isn't rejected onto document.body.
             window.setTimeout(() => {
               if (target.isConnected) target.focus();
