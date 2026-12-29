@@ -14,6 +14,7 @@ import {
   PhoneCall,
   PhoneIncoming,
   PhoneOff,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   Users,
@@ -21,8 +22,7 @@ import {
   VideoOff,
   X,
 } from "lucide-react";
-import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication } from "livekit-client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
 import { EmptyState } from "@/components/feedback/EmptyState";
@@ -35,6 +35,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useActiveCall } from "@/features/calls/ActiveCallContext";
 import { useActiveCircle } from "@/hooks/use-circle";
 import { friendlyError } from "@/lib/api/client";
 import { formatDuration, formatWhen } from "@/lib/format";
@@ -50,9 +51,25 @@ import {
 } from "@/services/queries";
 import type { CallCompanionResult, CallRoom, CallRoomType, ConnectionScore } from "@/types";
 
+function formatWeekLabel(weekKey: string): string {
+  const m = /^(\d{4})-W(\d{2})$/.exec(weekKey);
+  if (!m) return weekKey;
+  const year = Number(m[1]);
+  const week = Number(m[2]);
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4Day = jan4.getUTCDay() || 7;
+  const start = new Date(jan4.getTime() + ((week - 1) * 7 - (jan4Day - 1)) * 86400000);
+  const end = new Date(start.getTime() + 6 * 86400000);
+  const fmt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+  return `${fmt.format(start)} – ${fmt.format(end)}`;
+}
+
 export const Route = createFileRoute("/app/connect")({
-  validateSearch: (search: Record<string, unknown>): { targetMemberId?: string; callType?: CallRoomType } => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { targetMemberId?: string; callType?: CallRoomType; title?: string } => ({
     ...(typeof search["targetMemberId"] === "string" ? { targetMemberId: search["targetMemberId"] } : {}),
+    ...(typeof search["title"] === "string" && search["title"].trim() ? { title: search["title"].trim() } : {}),
     ...(search["callType"] === "audio" || search["callType"] === "video" || search["callType"] === "group"
       ? { callType: search["callType"] }
       : {}),
@@ -90,7 +107,9 @@ function ScoreCard({ score }: { score: ConnectionScore }) {
     <section className="card-surface p-4 sm:p-5" aria-labelledby="conn-score-title">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0">
-          <p className="text-xs font-semibold tracking-wide text-meta uppercase">This week · {score.weekKey}</p>
+          <p className="text-xs font-semibold tracking-wide text-meta uppercase">
+            Week of {formatWeekLabel(score.weekKey)}
+          </p>
           <h2 id="conn-score-title" className="mt-0.5 flex items-center gap-2 text-xl font-bold text-ink">
             <HeartHandshake className="size-5 shrink-0 text-terracotta-dark" aria-hidden="true" />
             <span>Family Connection Score</span>
@@ -191,195 +210,38 @@ function LiveMediaStage({
   onLeave: () => void;
   onEnd: () => void;
 }) {
-  const localVideoRef = useRef<HTMLVideoElement | null>(null);
-  const remoteContainerRef = useRef<HTMLDivElement | null>(null);
-  const remoteAudioRef = useRef<HTMLDivElement | null>(null);
-  const lkRoomRef = useRef<Room | null>(null);
-  const [status, setStatus] = useState<"connecting" | "connected" | "error">("connecting");
-  const [errMsg, setErrMsg] = useState<string | null>(null);
-  const [micOn, setMicOn] = useState(false);
-  const [camOn, setCamOn] = useState(false);
-  const [audioBlocked, setAudioBlocked] = useState(false);
-  const [remoteCount, setRemoteCount] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    const lkRoom = new Room({ adaptiveStream: true, dynacast: true });
-    lkRoomRef.current = lkRoom;
-
-    const attachTrack = (track: RemoteTrack, pub: RemoteTrackPublication, _p: RemoteParticipant) => {
-      if (track.kind === Track.Kind.Audio) {
-        if (!remoteAudioRef.current) return;
-        remoteAudioRef.current.querySelector(`[data-track-sid="${pub.trackSid}"]`)?.remove();
-        const el = track.attach() as HTMLAudioElement;
-        el.dataset["trackSid"] = pub.trackSid;
-        el.autoplay = true;
-        el.muted = false;
-        remoteAudioRef.current.appendChild(el);
-        void el.play().catch(() => setAudioBlocked(true));
-        return;
-      }
-      if (!remoteContainerRef.current) return;
-      remoteContainerRef.current.querySelector(`[data-track-sid="${pub.trackSid}"]`)?.remove();
-      const el = track.attach() as HTMLVideoElement;
-      el.dataset["trackSid"] = pub.trackSid;
-      el.autoplay = true;
-      el.playsInline = true;
-      el.muted = true; // Audio plays through its dedicated <audio> track element above.
-      el.className = "h-44 w-full rounded-xl bg-ink object-cover";
-      remoteContainerRef.current.appendChild(el);
-    };
-
-    const detachTrack = (track: RemoteTrack, pub: RemoteTrackPublication) => {
-      track.detach().forEach((el) => el.remove());
-      remoteContainerRef.current?.querySelector(`[data-track-sid="${pub.trackSid}"]`)?.remove();
-      remoteAudioRef.current?.querySelector(`[data-track-sid="${pub.trackSid}"]`)?.remove();
-    };
-
-    lkRoom.on(RoomEvent.TrackSubscribed, attachTrack);
-    lkRoom.on(RoomEvent.TrackUnsubscribed, detachTrack);
-    lkRoom.on(RoomEvent.AudioPlaybackStatusChanged, () => {
-      setAudioBlocked(!lkRoom.canPlaybackAudio);
-    });
-    lkRoom.on(RoomEvent.ParticipantConnected, () => setRemoteCount(lkRoom.remoteParticipants.size));
-    lkRoom.on(RoomEvent.ParticipantDisconnected, () => setRemoteCount(lkRoom.remoteParticipants.size));
-    lkRoom.on(RoomEvent.Disconnected, () => {
-      if (!cancelled) onLeave();
-    });
-
-    (async () => {
-      try {
-        const creds = await service.getCallRoomToken(room.id);
-        if (cancelled) return;
-        await lkRoom.connect(creds.url, creds.token);
-        if (cancelled) {
-          await lkRoom.disconnect();
-          return;
-        }
-        // Explicitly unlock browser audio playback for remote participants.
-        await lkRoom.startAudio().catch(() => {});
-        setAudioBlocked(!lkRoom.canPlaybackAudio);
-
-        // Attach any tracks that were already subscribed before mount finished.
-        lkRoom.remoteParticipants.forEach((p) => {
-          p.trackPublications.forEach((pub) => {
-            if (pub.isSubscribed && pub.track) {
-              attachTrack(pub.track as RemoteTrack, pub as RemoteTrackPublication, p);
-            }
-          });
-        });
-
-        // Enable mic and camera independently so one permission issue doesn't block the other.
-        try {
-          await lkRoom.localParticipant.setMicrophoneEnabled(true);
-          if (!cancelled) setMicOn(true);
-        } catch {
-          if (!cancelled) {
-            setMicOn(false);
-            toast.error("Microphone access blocked", {
-              description: "Allow microphone permission in your browser address bar, then click Unmute.",
-            });
-          }
-        }
-
-        if (room.callType !== "audio") {
-          try {
-            await lkRoom.localParticipant.setCameraEnabled(true);
-            const camPub = lkRoom.localParticipant.getTrackPublication(Track.Source.Camera);
-            if (camPub?.videoTrack && localVideoRef.current) {
-              camPub.videoTrack.attach(localVideoRef.current);
-            }
-            if (!cancelled) setCamOn(true);
-          } catch {
-            if (!cancelled) {
-              setCamOn(false);
-              toast.error("Camera unavailable", {
-                description: "You can still talk with audio or allow camera permission and click Camera on.",
-              });
-            }
-          }
-        }
-
-        setRemoteCount(lkRoom.remoteParticipants.size);
-        setStatus("connected");
-      } catch (err) {
-        if (!cancelled) {
-          const msg = err instanceof Error && !("kind" in err) ? err.message : friendlyError(err);
-          setErrMsg(msg);
-          setStatus("error");
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      lkRoom.removeAllListeners();
-      void lkRoom.disconnect();
-      lkRoomRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room.id, room.callType]);
-
-  const enableAudio = async () => {
-    try {
-      await lkRoomRef.current?.startAudio();
-      remoteAudioRef.current?.querySelectorAll("audio").forEach((el) => {
-        el.muted = false;
-        void el.play().catch(() => {});
-      });
-      setAudioBlocked(false);
-      toast.success("Audio enabled");
-    } catch {
-      toast.error("Could not start audio — click anywhere on the page and try again.");
-    }
-  };
-
-  const toggleMic = async () => {
-    const next = !micOn;
-    try {
-      await lkRoomRef.current?.localParticipant.setMicrophoneEnabled(next);
-      setMicOn(next);
-    } catch (err) {
-      toast.error("Could not toggle microphone", {
-        description: err instanceof Error ? err.message : friendlyError(err),
-      });
-    }
-  };
-
-  const toggleCam = async () => {
-    const next = !camOn;
-    try {
-      await lkRoomRef.current?.localParticipant.setCameraEnabled(next);
-      if (next && localVideoRef.current) {
-        const camPub = lkRoomRef.current?.localParticipant.getTrackPublication(Track.Source.Camera);
-        camPub?.videoTrack?.attach(localVideoRef.current);
-      }
-      setCamOn(next);
-    } catch (err) {
-      toast.error("Could not toggle camera", {
-        description: err instanceof Error ? err.message : friendlyError(err),
-      });
-    }
-  };
+  const {
+    status,
+    errorMsg,
+    micOn,
+    camOn,
+    audioBlocked,
+    remoteTiles,
+    retryMedia,
+    toggleMic,
+    toggleCam,
+    enableAudio,
+    localVideoRef,
+    remoteContainerRef,
+  } = useActiveCall();
 
   return (
-    <section className="card-surface overflow-hidden border-terracotta/50 p-4 sm:p-5" aria-label="Active WebRTC family call">
+    <section className="card-surface overflow-hidden border-terracotta/50 p-4 sm:p-5" aria-label="Active family call">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-semibold tracking-wide text-terracotta-dark uppercase">Live Call</p>
-          <h2 className="text-lg font-bold text-ink">{room.title}</h2>
+          <h2 className="truncate text-lg font-bold text-ink">{room.title}</h2>
         </div>
         <StatusBadge tone={status === "connected" ? "positive" : status === "error" ? "danger" : "warning"}>
           {status === "connected"
-            ? `Connected · ${remoteCount} remote`
+            ? remoteTiles.length === 0
+              ? "Waiting for family"
+              : `${remoteTiles.length} ${remoteTiles.length === 1 ? "person" : "people"} connected`
             : status === "error"
-              ? "Media unavailable"
+              ? "Could not connect"
               : "Connecting…"}
         </StatusBadge>
       </div>
-
-      {/* Dedicated hidden audio container so remote <audio> tracks never collide with video layout */}
-      <div ref={remoteAudioRef} className="sr-only" aria-hidden="true" />
 
       {audioBlocked ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ochre bg-ochre-soft p-3 text-sm text-ink" role="alert">
@@ -391,20 +253,41 @@ function LiveMediaStage({
       ) : null}
 
       {status === "error" ? (
-        <p className="mt-3 rounded-xl bg-danger-soft p-3 text-sm text-ink" role="alert">
-          {errMsg ?? "Could not connect to LiveKit media server. Check camera/mic permissions and LIVEKIT_* configuration."}
-        </p>
+        <div className="mt-3 space-y-3 rounded-xl bg-danger-soft p-3 text-sm text-ink" role="alert">
+          <p>{errorMsg ?? "Could not connect to the call right now. Check your internet and permissions, then retry."}</p>
+          <Button type="button" size="sm" variant="outline" onClick={retryMedia}>
+            <RefreshCw className="size-4" aria-hidden="true" />
+            Retry connection
+          </Button>
+        </div>
       ) : (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="flex min-h-44 flex-col items-center justify-center gap-2 rounded-xl bg-surface-warm p-2 text-center text-sm text-muted-foreground">
-            {remoteCount === 0 ? <p>Waiting for family members to join…</p> : null}
-            <div ref={remoteContainerRef} className="flex w-full flex-col gap-2" />
+            {remoteTiles.length === 0 ? <p>Waiting for family members to join…</p> : null}
+            <div ref={remoteContainerRef} className="grid w-full gap-2" />
+            {remoteTiles.length > 0 ? (
+              <div className="flex w-full flex-wrap justify-center gap-2">
+                {remoteTiles.map((p) => (
+                  <span
+                    key={p.identity}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1 text-xs font-semibold text-ink shadow-xs"
+                  >
+                    <FamilyAvatar name={p.name} size="sm" />
+                    {p.name}
+                    {p.micMuted ? <MicOff className="size-3 text-destructive" aria-label="Muted" /> : null}
+                    {room.callType !== "audio" && !p.camOn ? (
+                      <VideoOff className="size-3 text-meta" aria-label="Camera off" />
+                    ) : null}
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
           {room.callType !== "audio" ? (
             <div className="relative overflow-hidden rounded-xl bg-ink">
               <video ref={localVideoRef} autoPlay muted playsInline className="h-44 w-full object-cover" />
-              <span className="absolute bottom-2 left-2 rounded-full bg-ink/70 px-2 py-0.5 text-xs font-semibold text-background">
-                You
+              <span className="absolute bottom-2 left-2 rounded-full bg-ink/75 px-2.5 py-0.5 text-xs font-semibold text-background">
+                You {!camOn ? "· Camera off" : ""}
               </span>
             </div>
           ) : (
@@ -417,7 +300,7 @@ function LiveMediaStage({
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+      <div className="sticky bottom-16 z-20 mt-4 flex flex-wrap items-center justify-center gap-2.5 rounded-xl bg-card/95 py-2 backdrop-blur-xs sm:static sm:bg-transparent sm:py-0">
         <Button type="button" variant={micOn ? "outline" : "destructive"} size="lg" onClick={() => void toggleMic()}>
           {micOn ? <Mic aria-hidden="true" /> : <MicOff aria-hidden="true" />}
           {micOn ? "Mute" : "Unmute"}
@@ -428,26 +311,10 @@ function LiveMediaStage({
             {camOn ? "Camera off" : "Camera on"}
           </Button>
         ) : null}
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          onClick={() => {
-            void lkRoomRef.current?.disconnect();
-            onLeave();
-          }}
-        >
+        <Button type="button" variant="outline" size="lg" onClick={onLeave}>
           Leave
         </Button>
-        <Button
-          type="button"
-          variant="destructive"
-          size="lg"
-          onClick={() => {
-            void lkRoomRef.current?.disconnect();
-            onEnd();
-          }}
-        >
+        <Button type="button" variant="destructive" size="lg" onClick={onEnd}>
           <PhoneOff aria-hidden="true" />
           End call
         </Button>
@@ -460,6 +327,7 @@ function ConnectPage() {
   const search = Route.useSearch();
   const { circleId } = useActiveCircle();
   const queryClient = useQueryClient();
+  const { activeRoom: activeMediaRoom, startCallMedia, leaveCall, endCall } = useActiveCall();
 
   const caps = useQuery(callCapabilitiesQuery());
   const roomsQ = useQuery({ ...callRoomsQuery(circleId), enabled: Boolean(circleId) });
@@ -467,13 +335,13 @@ function ConnectPage() {
   const profileQ = useQuery(profileQuery());
   const scoreQ = useQuery({ ...connectionScoreQuery(circleId), enabled: Boolean(circleId) });
 
-  const [createOpen, setCreateOpen] = useState(Boolean(search.targetMemberId));
-  const [title, setTitle] = useState("");
+  const [createOpen, setCreateOpen] = useState(Boolean(search.targetMemberId || search.title));
+  const [title, setTitle] = useState(search.title ?? "");
   const [callType, setCallType] = useState<CallRoomType>(search.callType ?? "audio");
   const [selectedIds, setSelectedIds] = useState<string[]>(search.targetMemberId ? [search.targetMemberId] : []);
   const [scheduledFor, setScheduledFor] = useState("");
+  const [switchConfirmRoom, setSwitchConfirmRoom] = useState<CallRoom | null>(null);
 
-  const [activeMediaRoom, setActiveMediaRoom] = useState<CallRoom | null>(null);
   const [companionRoom, setCompanionRoom] = useState<CallRoom | null>(null);
   const [companionPhase, setCompanionPhase] = useState<"before" | "during" | "after">("before");
   const [companionData, setCompanionData] = useState<CallCompanionResult | null>(null);
@@ -486,6 +354,23 @@ function ConnectPage() {
   const myId = profileQ.data?.id ?? "";
   const otherMembers = (membersQ.data ?? []).filter((m) => !m.isYou);
   const rooms = roomsQ.data ?? [];
+
+  // Close the companion automatically if the active call ends while it's open for that room.
+  useEffect(() => {
+    if (!companionRoom || !roomsQ.data) return;
+    const latest = roomsQ.data.find((r) => r.id === companionRoom.id);
+    if (latest && ["ended", "declined", "cancelled", "missed"].includes(latest.status) && companionPhase !== "after") {
+      setCompanionRoom(null);
+      setCompanionData(null);
+    }
+  }, [companionRoom, companionPhase, roomsQ.data]);
+
+  const openNoteDialog = (room: CallRoom, prefill?: string) => {
+    setNoteRoom(room);
+    setNoteText(prefill ?? room.aiCompanionNotes ?? "");
+    setNoteTitle(`Notes from ${room.title}`);
+    setProposeMem(true);
+  };
 
   const invalidateAll = async () => {
     await Promise.all([
@@ -508,9 +393,9 @@ function ConnectPage() {
       setCreateOpen(false);
       setTitle("");
       setScheduledFor("");
-      toast.success(room.status === "scheduled" ? "Family call scheduled" : "Call room created");
+      toast.success(room.status === "scheduled" ? "Family call scheduled" : "Calling family…");
       if (room.status === "ringing" && caps.data?.configured) {
-        setActiveMediaRoom(room);
+        startCallMedia(room);
       } else {
         setCompanionRoom(room);
         setCompanionPhase("before");
@@ -525,17 +410,23 @@ function ConnectPage() {
     onSuccess: async (updated, vars) => {
       await invalidateAll();
       if (vars.action === "end") {
-        setActiveMediaRoom(null);
-        setNoteRoom(updated);
+        setCompanionRoom(null);
+        openNoteDialog(updated, "");
         toast.success("Call ended — you can optionally save a note below");
-      } else if (vars.action === "leave") {
-        setActiveMediaRoom(null);
       } else if ((vars.action === "accept" || vars.action === "join") && caps.data?.configured) {
-        setActiveMediaRoom(updated);
+        startCallMedia(updated);
       }
     },
     onError: (err) => toast.error("Could not update call", { description: friendlyError(err) }),
   });
+
+  const joinRoomSafely = (room: CallRoom, action: "accept" | "join") => {
+    if (activeMediaRoom && activeMediaRoom.id !== room.id) {
+      setSwitchConfirmRoom(room);
+      return;
+    }
+    respond.mutate({ roomId: room.id, action });
+  };
 
   const loadCompanion = useMutation({
     mutationFn: ({ roomId, phase }: { roomId: string; phase: "before" | "during" | "after" }) =>
@@ -566,9 +457,11 @@ function ConnectPage() {
     onError: (err) => toast.error("Could not save note", { description: friendlyError(err) }),
   });
 
-  const incoming = rooms.filter(
-    (r) => r.status === "ringing" && r.createdBy !== myId && r.participants.some((p) => p.userId === myId),
-  );
+  const incoming = rooms.filter((r) => {
+    if (r.status !== "ringing" || r.createdBy === myId) return false;
+    const mine = r.participants.find((p) => p.userId === myId);
+    return Boolean(mine) && mine?.inviteStatus !== "declined";
+  });
   const scheduled = rooms.filter((r) => r.status === "scheduled");
   const activeOrRinging = rooms.filter((r) => r.status === "active" || r.status === "ringing");
   const history = rooms.filter((r) => r.status === "ended" || r.status === "missed" || r.status === "declined" || r.status === "cancelled");
@@ -606,7 +499,7 @@ function ConnectPage() {
         }
       />
 
-      {/* Honest LiveKit configuration banner */}
+      {/* Honest calling availability banner (plain language for families) */}
       {caps.data && !caps.data.configured ? (
         <div
           className="flex items-start gap-3 rounded-2xl border border-ochre/70 bg-ochre-soft p-4 text-sm text-ink"
@@ -614,23 +507,27 @@ function ConnectPage() {
         >
           <ShieldCheck className="mt-0.5 size-5 shrink-0 text-terracotta-dark" aria-hidden="true" />
           <div className="space-y-1">
-            <p className="font-bold">Live media requires LiveKit credentials</p>
-            <p className="leading-relaxed text-ink-soft">{caps.data.message}</p>
-            {caps.data.missingEnvVars.length > 0 ? (
-              <p className="font-mono text-xs text-ink">
-                Missing in backend/.env: {caps.data.missingEnvVars.join(", ")}
-              </p>
-            ) : null}
+            <p className="font-bold">Live calling isn't available right now</p>
+            <p className="leading-relaxed text-ink-soft">
+              You can still schedule family calls, get conversation starters from the AI Companion, and share voice notes in Voice Chains.
+            </p>
           </div>
         </div>
       ) : null}
 
-      {/* Active LiveKit WebRTC stage */}
+      {/* Active live call stage */}
       {activeMediaRoom ? (
         <LiveMediaStage
           room={activeMediaRoom}
-          onLeave={() => respond.mutate({ roomId: activeMediaRoom.id, action: "leave" })}
-          onEnd={() => respond.mutate({ roomId: activeMediaRoom.id, action: "end" })}
+          onLeave={() => void leaveCall()}
+          onEnd={async () => {
+            const ended = await endCall();
+            if (ended) {
+              setCompanionRoom(null);
+              openNoteDialog(ended, "");
+              toast.success("Call ended — you can optionally save a note below");
+            }
+          }}
         />
       ) : null}
 
@@ -647,7 +544,7 @@ function ConnectPage() {
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button size="sm" onClick={() => respond.mutate({ roomId: room.id, action: "accept" })}>
+                <Button size="sm" onClick={() => joinRoomSafely(room, "accept")}>
                   Accept
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => respond.mutate({ roomId: room.id, action: "decline" })}>
@@ -710,7 +607,7 @@ function ConnectPage() {
                       (room.callType === "group" ||
                         room.createdBy === myId ||
                         room.participants.some((p) => p.userId === myId)) ? (
-                        <Button size="sm" onClick={() => setActiveMediaRoom(room)}>
+                        <Button size="sm" onClick={() => joinRoomSafely(room, "join")}>
                           Join live
                         </Button>
                       ) : null}
@@ -726,7 +623,7 @@ function ConnectPage() {
                         <Sparkles aria-hidden="true" />
                         AI Companion
                       </Button>
-                      {room.status !== "ended" ? (
+                      {room.status !== "ended" && (room.callType !== "group" || room.createdBy === myId) ? (
                         <Button
                           size="sm"
                           variant="outline"
@@ -830,10 +727,7 @@ function ConnectPage() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      setNoteRoom(companionRoom);
-                      setNoteTitle(`Notes from ${companionRoom.title}`);
-                    }}
+                    onClick={() => openNoteDialog(companionRoom, "")}
                   >
                     <NotebookPen aria-hidden="true" />
                     Save post-call note
@@ -885,11 +779,7 @@ function ConnectPage() {
                         variant="ghost"
                         size="sm"
                         className="h-8 px-2.5 text-xs"
-                        onClick={() => {
-                          setNoteRoom(room);
-                          setNoteText(room.aiCompanionNotes ?? "");
-                          setNoteTitle(`Notes from ${room.title}`);
-                        }}
+                        onClick={() => openNoteDialog(room)}
                       >
                         <NotebookPen className="size-3.5" aria-hidden="true" />
                         {room.aiCompanionNotes ? "Edit note" : "Add note"}
@@ -928,6 +818,33 @@ function ConnectPage() {
         </div>
       </div>
 
+      {/* Confirm before switching active call */}
+      <Dialog open={switchConfirmRoom !== null} onOpenChange={(o) => !o && setSwitchConfirmRoom(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Switch to another call?</DialogTitle>
+            <DialogDescription>
+              You are already in “{activeMediaRoom?.title}”. Joining “{switchConfirmRoom?.title}” will leave your current call.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSwitchConfirmRoom(null)}>
+              Stay on current call
+            </Button>
+            <Button
+              onClick={async () => {
+                const target = switchConfirmRoom;
+                setSwitchConfirmRoom(null);
+                await leaveCall();
+                if (target) respond.mutate({ roomId: target.id, action: "join" });
+              }}
+            >
+              Switch call
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Start / Schedule Call Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>
@@ -941,7 +858,7 @@ function ConnectPage() {
             <DialogHeader>
               <DialogTitle>{scheduledFor ? "Schedule a family call" : "Start a family call"}</DialogTitle>
               <DialogDescription>
-                WebRTC in-app call for BaatLoop circle members. Never dials phone numbers automatically.
+                In-app audio or video call for BaatLoop circle members. Never dials phone numbers automatically.
               </DialogDescription>
             </DialogHeader>
             <div>
@@ -1016,7 +933,16 @@ function ConnectPage() {
       </Dialog>
 
       {/* Post-call note & optional pending memory proposal */}
-      <Dialog open={noteRoom !== null} onOpenChange={(o) => !o && setNoteRoom(null)}>
+      <Dialog
+        open={noteRoom !== null}
+        onOpenChange={(o) => {
+          if (!o) {
+            setNoteRoom(null);
+            setNoteText("");
+            setNoteTitle("");
+          }
+        }}
+      >
         <DialogContent>
           <form
             className="space-y-4"

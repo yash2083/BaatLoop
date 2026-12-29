@@ -1,7 +1,7 @@
 """In-app WebRTC Family Calling (LiveKit SFU — NOT PSTN/telephony) + AI Call Companion."""
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -69,6 +69,58 @@ class PostCallNoteIn(CamelModel):
     memory_title: str | None = Field(default=None, max_length=200)
 
 
+_FINAL_ROOM_STATUSES = {"ended", "missed", "declined", "cancelled"}
+_RING_TIMEOUT_SECONDS = 60
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+async def _is_room_participant(db: AsyncSession, room: CallRoom, user_id: str) -> bool:
+    if room.created_by == user_id:
+        return True
+    found = (
+        await db.execute(
+            select(CallParticipant.id).where(CallParticipant.room_id == room.id, CallParticipant.user_id == user_id)
+        )
+    ).scalar_one_or_none()
+    return found is not None
+
+
+async def _expire_stale_ringing(db: AsyncSession, rooms: list[CallRoom]) -> None:
+    now = utcnow()
+    changed = False
+    for room in rooms:
+        if room.status != "ringing":
+            continue
+        age = (now - _as_utc(room.created_at)).total_seconds()
+        if age < _RING_TIMEOUT_SECONDS:
+            continue
+        non_creator_joined = (
+            await db.execute(
+                select(CallParticipant.id).where(
+                    CallParticipant.room_id == room.id,
+                    CallParticipant.user_id != room.created_by,
+                    CallParticipant.invite_status.in_(("accepted", "joined")),
+                )
+            )
+        ).scalars().first()
+        if non_creator_joined is not None:
+            continue
+        room.status = "missed"
+        room.ended_at = now
+        room.updated_at = now
+        parts = (await db.execute(select(CallParticipant).where(CallParticipant.room_id == room.id))).scalars().all()
+        for cp in parts:
+            if cp.invite_status in ("invited", "ringing"):
+                cp.invite_status = "missed"
+        db.add(CallEvent(room_id=room.id, actor_id=None, event_type="auto_missed"))
+        changed = True
+    if changed:
+        await db.commit()
+
+
 async def _serialize_room(db: AsyncSession, room: CallRoom) -> dict[str, object]:
     p_rows = (
         await db.execute(
@@ -133,14 +185,19 @@ async def list_rooms(
     db: AsyncSession = Depends(get_db),
 ) -> list[dict[str, object]]:
     await require_circle_member(db, circle_id, user.id)
-    rows = (
-        await db.execute(
-            select(CallRoom)
-            .where(CallRoom.circle_id == circle_id)
-            .order_by(CallRoom.created_at.desc())
-            .limit(40)
+    rows = list(
+        (
+            await db.execute(
+                select(CallRoom)
+                .where(CallRoom.circle_id == circle_id)
+                .order_by(CallRoom.created_at.desc())
+                .limit(40)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
+    await _expire_stale_ringing(db, rows)
     out: list[dict[str, object]] = []
     for r in rows:
         data = await _serialize_room(db, r)
@@ -184,11 +241,14 @@ async def create_room(
                 scheduled_dt = scheduled_dt.replace(tzinfo=timezone.utc)
         except ValueError as exc:
             raise ValidationAppError("scheduledFor must be an ISO-8601 timestamp.") from exc
+        if scheduled_dt < utcnow() - timedelta(minutes=2):
+            raise ValidationAppError("Please choose a future date and time to schedule this call.")
         status = "scheduled"
 
-    # Guard against duplicate active ringing call by the same creator in the same circle.
+    # Reuse an existing ringing call ONLY when call type and exact invited participants match;
+    # otherwise cancel the stale ringing call so a new call never lands in the wrong person's room.
     if status == "ringing":
-        dup = (
+        prior_ringing = (
             await db.execute(
                 select(CallRoom).where(
                     CallRoom.circle_id == body.circle_id,
@@ -196,9 +256,34 @@ async def create_room(
                     CallRoom.status == "ringing",
                 )
             )
-        ).scalars().first()
-        if dup is not None:
-            return await _serialize_room(db, dup)
+        ).scalars().all()
+        desired_set = set(invitees)
+        now = utcnow()
+        cancelled_any = False
+        for existing_room in prior_ringing:
+            existing_invitees = set(
+                (
+                    await db.execute(
+                        select(CallParticipant.user_id).where(
+                            CallParticipant.room_id == existing_room.id,
+                            CallParticipant.user_id != user.id,
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if existing_room.call_type == body.call_type and existing_invitees == desired_set:
+                if cancelled_any:
+                    await db.commit()
+                return await _serialize_room(db, existing_room)
+            existing_room.status = "cancelled"
+            existing_room.ended_at = now
+            existing_room.updated_at = now
+            db.add(CallEvent(room_id=existing_room.id, actor_id=user.id, event_type="replaced_by_new_call"))
+            cancelled_any = True
+        if cancelled_any:
+            await db.flush()
 
     room = CallRoom(
         circle_id=body.circle_id,
@@ -232,6 +317,9 @@ async def get_room(
     if room is None:
         raise NotFoundError("Call room not found.")
     await require_circle_member(db, room.circle_id, user.id)
+    await _expire_stale_ringing(db, [room])
+    if room.call_type != "group" and not await _is_room_participant(db, room, user.id):
+        raise ForbiddenError("You are not invited to this private call.")
     return await _serialize_room(db, room)
 
 
@@ -247,6 +335,9 @@ async def get_room_token(
     if room is None:
         raise NotFoundError("Call room not found.")
     await require_circle_member(db, room.circle_id, user.id)
+    await _expire_stale_ringing(db, [room])
+    if room.status in _FINAL_ROOM_STATUSES:
+        raise AppError(409, "call_ended", "This call has already ended.")
 
     part = (
         await db.execute(
@@ -265,7 +356,7 @@ async def get_room_token(
         raise AppError(
             503,
             "livekit_not_configured",
-            "LiveKit SFU is not configured on this server. Set LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET in backend/.env to connect live audio/video.",
+            "Live calling isn't set up on this server right now. You can still schedule calls and use Voice Chains.",
         )
 
     prof = await db.get(Profile, user.id)
@@ -289,6 +380,7 @@ async def respond_to_room(
     if room is None:
         raise NotFoundError("Call room not found.")
     await require_circle_member(db, room.circle_id, user.id)
+    await _expire_stale_ringing(db, [room])
 
     part = (
         await db.execute(
@@ -303,10 +395,45 @@ async def respond_to_room(
         else:
             raise ForbiddenError("You are not invited to this call.")
 
+    # Enforce strict final-state transitions (never reopen ended/missed/declined/cancelled rooms,
+    # and never mutate duration_seconds on a repeated end).
+    if room.status in _FINAL_ROOM_STATUSES:
+        if body.action in ("leave", "end"):
+            if body.action == "leave":
+                part.invite_status = "left"
+                part.left_at = part.left_at or utcnow()
+                await db.commit()
+            return await _serialize_room(db, room)
+        raise AppError(409, "call_ended", f"This call is already {room.status}.")
+
     now = utcnow()
     if body.recording_consent is not None:
-        # Never enable recording automatically — require explicit opt-in.
-        room.recording_consent_all = bool(body.recording_consent)
+        # Track consent per participant; recording_consent_all is True only when >= 2 participants all consent.
+        db.add(
+            CallEvent(
+                room_id=room.id,
+                actor_id=user.id,
+                event_type="recording_consent",
+                payload_json={"consent": bool(body.recording_consent)},
+            )
+        )
+        await db.flush()
+        consent_events = (
+            await db.execute(
+                select(CallEvent)
+                .where(CallEvent.room_id == room.id, CallEvent.event_type == "recording_consent")
+                .order_by(CallEvent.created_at.asc())
+            )
+        ).scalars().all()
+        consent_by_user: dict[str, bool] = {}
+        for ev in consent_events:
+            if ev.actor_id:
+                consent_by_user[ev.actor_id] = bool((ev.payload_json or {}).get("consent"))
+        all_parts = (
+            await db.execute(select(CallParticipant.user_id).where(CallParticipant.room_id == room.id))
+        ).scalars().all()
+        required_users = set(all_parts)
+        room.recording_consent_all = len(required_users) >= 2 and all(consent_by_user.get(uid) is True for uid in required_users)
 
     if body.action in ("accept", "join"):
         part.invite_status = "joined" if body.action == "join" else "accepted"
@@ -314,6 +441,15 @@ async def respond_to_room(
         if room.status in ("ringing", "scheduled"):
             room.status = "active"
             room.started_at = room.started_at or now
+            creator_part = (
+                await db.execute(
+                    select(CallParticipant).where(
+                        CallParticipant.room_id == room.id, CallParticipant.user_id == room.created_by
+                    )
+                )
+            ).scalar_one_or_none()
+            if creator_part is not None and creator_part.joined_at is None:
+                creator_part.joined_at = now
     elif body.action == "decline":
         part.invite_status = "declined"
         if room.call_type != "group":
@@ -322,30 +458,50 @@ async def respond_to_room(
     elif body.action == "leave":
         part.invite_status = "left"
         part.left_at = now
+        if room.status == "ringing" and room.created_by == user.id:
+            room.status = "cancelled"
+            room.ended_at = now
     elif body.action == "cancel":
         if room.created_by != user.id:
             raise ForbiddenError("Only the host can cancel a scheduled or ringing call.")
         room.status = "cancelled"
         room.ended_at = now
     elif body.action == "mark_missed":
+        if room.status != "ringing":
+            raise AppError(409, "invalid_transition", "Only a ringing call can be marked missed.")
         room.status = "missed"
         room.ended_at = now
         part.invite_status = "missed"
     elif body.action == "end":
+        if room.call_type == "group" and room.created_by != user.id:
+            raise ForbiddenError("Only the host can end a group call for everyone. Use Leave to exit.")
         room.status = "ended"
         room.ended_at = now
         if room.started_at:
-            st = room.started_at if room.started_at.tzinfo else room.started_at.replace(tzinfo=timezone.utc)
-            room.duration_seconds = max(0, int((now - st).total_seconds()))
+            room.duration_seconds = max(0, int((now - _as_utc(room.started_at)).total_seconds()))
         part.left_at = now
-        await record_connection_event(
-            db,
-            circle_id=room.circle_id,
-            user_id=user.id,
-            event_type="call_completed",
-            ref_id=room.id,
-            verification="verified",
+        joined_users = list(
+            (
+                await db.execute(
+                    select(CallParticipant.user_id).where(
+                        CallParticipant.room_id == room.id,
+                        CallParticipant.joined_at.is_not(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
         )
+        if len(joined_users) >= 2:
+            for uid in dict.fromkeys(joined_users):
+                await record_connection_event(
+                    db,
+                    circle_id=room.circle_id,
+                    user_id=uid,
+                    event_type="call_completed",
+                    ref_id=room.id,
+                    verification="verified",
+                )
 
     db.add(CallEvent(room_id=room.id, actor_id=user.id, event_type=body.action))
     room.updated_at = now
@@ -460,38 +616,69 @@ async def save_post_call_note(
     if room is None:
         raise NotFoundError("Call room not found.")
     await require_circle_member(db, room.circle_id, user.id)
+    if room.call_type != "group" and not await _is_room_participant(db, room, user.id):
+        raise ForbiddenError("You are not a participant in this private call.")
 
     room.ai_companion_notes = body.note.strip()
     proposed_memory_id: str | None = None
     if body.propose_memory:
         title = (body.memory_title or f"Notes from {room.title}").strip()[:200]
-        src = MemorySource(
-            circle_id=room.circle_id,
-            source_type="conversation",
-            source_ref_id=room.id,
-            contributor_id=user.id,
-            title=title,
-            original_text=body.note.strip(),
-            visibility="circle",
-            processing_status="ready",
+        existing_src = (
+            await db.execute(
+                select(MemorySource).where(
+                    MemorySource.circle_id == room.circle_id,
+                    MemorySource.source_ref_id == room.id,
+                    MemorySource.contributor_id == user.id,
+                )
+            )
+        ).scalars().first()
+        existing_mem = (
+            (
+                await db.execute(
+                    select(FamilyMemory).where(
+                        FamilyMemory.source_id == existing_src.id,
+                        FamilyMemory.approval_status == "pending",
+                    )
+                )
+            ).scalars().first()
+            if existing_src is not None
+            else None
         )
-        db.add(src)
-        await db.flush()
-        mem = FamilyMemory(
-            circle_id=room.circle_id,
-            source_id=src.id,
-            title=title,
-            content=body.note.strip(),
-            memory_type="episodic",
-            category="event",
-            contributor_id=user.id,
-            visibility="circle",
-            approval_status="pending",
-            confidence=0.9,
-        )
-        db.add(mem)
-        await db.flush()
-        proposed_memory_id = mem.id
+        if existing_mem is not None and existing_src is not None:
+            existing_src.title = title
+            existing_src.original_text = body.note.strip()
+            existing_mem.title = title
+            existing_mem.content = body.note.strip()
+            existing_mem.updated_at = utcnow()
+            proposed_memory_id = existing_mem.id
+        else:
+            src = MemorySource(
+                circle_id=room.circle_id,
+                source_type="conversation",
+                source_ref_id=room.id,
+                contributor_id=user.id,
+                title=title,
+                original_text=body.note.strip(),
+                visibility="circle",
+                processing_status="ready",
+            )
+            db.add(src)
+            await db.flush()
+            mem = FamilyMemory(
+                circle_id=room.circle_id,
+                source_id=src.id,
+                title=title,
+                content=body.note.strip(),
+                memory_type="episodic",
+                category="event",
+                contributor_id=user.id,
+                visibility="circle",
+                approval_status="pending",
+                confidence=0.9,
+            )
+            db.add(mem)
+            await db.flush()
+            proposed_memory_id = mem.id
 
     await db.commit()
     return {"roomId": room.id, "noteSaved": True, "proposedMemoryId": proposed_memory_id}

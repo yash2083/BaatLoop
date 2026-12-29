@@ -41,6 +41,7 @@ import { pageMeta } from "@/lib/seo";
 import { service } from "@/services";
 import {
   challengeQuery,
+  callRoomsQuery,
   connectionScoreQuery,
   conversationsQuery,
   learningActivitiesQuery,
@@ -100,13 +101,15 @@ function HomePage() {
   const nudgesQ = useQuery({ ...nudgesQuery(circleId), enabled: Boolean(circleId) });
   const learningQ = useQuery({ ...learningActivitiesQuery(circleId), enabled: Boolean(circleId) });
   const scoreQ = useQuery({ ...connectionScoreQuery(circleId), enabled: Boolean(circleId) });
+  const callRoomsQ = useQuery({ ...callRoomsQuery(circleId), enabled: Boolean(circleId) });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [askInput, setAskInput] = useState("");
   const [learningOpen, setLearningOpen] = useState(false);
   const [learningAnswer, setLearningAnswer] = useState("");
   const [saveLearningMem, setSaveLearningMem] = useState(true);
-  const [promptIndex, setPromptIndex] = useState(0);
+  // Rotate today's prompt automatically by calendar day instead of starting at index 0 every day.
+  const [promptIndex, setPromptIndex] = useState(() => Math.floor(Date.now() / 86_400_000));
   const prompt = useQuery({ ...promptQuery(circleId, promptIndex), placeholderData: keepPreviousData });
   const aiPrompt = useMutation({ mutationFn: () => service.generateDailyPrompt(circleId) });
   const genNudge = useMutation({
@@ -149,8 +152,19 @@ function HomePage() {
     },
     onError: (err) => toast.error("Could not complete activity", { description: friendlyError(err) }),
   });
-  const activeNudge = nudgesQ.data?.find((n) => n.status === "active" || n.status === "saved") ?? null;
+  const nowMs = Date.now();
+  const activeNudge =
+    nudgesQ.data?.find(
+      (n) =>
+        n.status === "active" ||
+        n.status === "saved" ||
+        (n.status === "snoozed" && Boolean(n.snoozedUntil) && new Date(n.snoozedUntil!).getTime() <= nowMs),
+    ) ?? null;
   const activeLearning = learningQ.data?.find((a) => a.status === "active") ?? null;
+  const nextScheduledCall =
+    callRoomsQ.data
+      ?.filter((r) => r.status === "scheduled" && Boolean(r.scheduledFor))
+      .sort((a, b) => new Date(a.scheduledFor!).getTime() - new Date(b.scheduledFor!).getTime())[0] ?? null;
   const [useAiPrompt, setUseAiPrompt] = useState(false);
   const recap = useMutation({ mutationFn: () => service.getWeeklyRecap(circleId) });
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -189,7 +203,7 @@ function HomePage() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12 lg:gap-6">
-        <div className="space-y-5 lg:col-span-8">
+        <div className="min-w-0 space-y-5 lg:col-span-8">
           <section className="card-surface p-4 sm:p-5" aria-label="Your family circle">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
@@ -250,6 +264,7 @@ function HomePage() {
                       search={{
                         ...(activeNudge.targetMemberId ? { targetMemberId: activeNudge.targetMemberId } : {}),
                         callType: "audio",
+                        title: activeNudge.title,
                       }}
                     >
                       <PhoneCall aria-hidden="true" />
@@ -257,7 +272,7 @@ function HomePage() {
                     </Link>
                   </Button>
                   <Button asChild variant="outline" size="sm">
-                    <Link to="/app/record">
+                    <Link to="/app/record" search={{ prompt: activeNudge.suggestedQuestion }}>
                       <Mic aria-hidden="true" />
                       Send voice message
                     </Link>
@@ -378,6 +393,7 @@ function HomePage() {
                         search={{
                           ...(activeLearning.targetMemberId ? { targetMemberId: activeLearning.targetMemberId } : {}),
                           callType: "audio",
+                          title: `Ask: ${activeLearning.question.slice(0, 60)}`,
                         }}
                       >
                         <PhoneCall aria-hidden="true" />
@@ -385,7 +401,7 @@ function HomePage() {
                       </Link>
                     </Button>
                     <Button asChild variant="outline" size="sm">
-                      <Link to="/app/record">
+                      <Link to="/app/record" search={{ prompt: activeLearning.question }}>
                         <Mic aria-hidden="true" />
                         Send voice note
                       </Link>
@@ -451,10 +467,7 @@ function HomePage() {
                   {activePrompt.question}
                 </p>
                 {activePrompt.aiGenerated ? (
-                  <p className="mt-2 text-xs font-medium text-ink-soft">
-                    AI-generated prompt
-                    {activePrompt.selectedBy ? ` · picked with ${activePrompt.selectedBy}` : ""}
-                  </p>
+                  <p className="mt-2 text-xs font-medium text-ink-soft">Suggested just for your family</p>
                 ) : null}
               </>
             ) : prompt.isError ? (
@@ -471,7 +484,7 @@ function HomePage() {
             ) : null}
             <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:flex-nowrap">
               <Button asChild size="lg">
-                <Link to="/app/record">
+                <Link to="/app/record" search={activePrompt ? { prompt: activePrompt.question } : {}}>
                   <Mic aria-hidden="true" />
                   Record your answer
                 </Link>
@@ -540,7 +553,22 @@ function HomePage() {
           </section>
         </div>
 
-        <div className="space-y-5 lg:col-span-4">
+        <div className="min-w-0 space-y-5 lg:col-span-4">
+          {nextScheduledCall ? (
+            <section className="card-surface border-ochre/60 bg-ochre-soft/60 p-4 sm:p-5" aria-labelledby="next-call-title">
+              <h2 id="next-call-title" className="flex items-center gap-2 text-base font-bold text-ink">
+                <PhoneCall className="size-4 shrink-0 text-terracotta-dark" aria-hidden="true" />
+                <span>Next family call</span>
+              </h2>
+              <p className="mt-1.5 truncate font-semibold text-ink">{nextScheduledCall.title}</p>
+              <p className="text-xs text-ink-soft">
+                <span className="capitalize">{nextScheduledCall.callType}</span> call · {formatWhen(nextScheduledCall.scheduledFor!)}
+              </p>
+              <Button asChild size="sm" className="mt-3 w-full">
+                <Link to="/app/connect">Open Connect</Link>
+              </Button>
+            </section>
+          ) : null}
           <section className="card-surface p-4 sm:p-5" aria-labelledby="home-score-title">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="home-score-title" className="flex min-w-0 items-center gap-2 text-base font-bold text-ink sm:text-lg">
@@ -598,9 +626,9 @@ function HomePage() {
             {memList.data && memList.data.length > 0 ? (
               <ul className="mt-2.5 space-y-2">
                 {memList.data.slice(0, 2).map((m) => (
-                  <li key={m.id} className="rounded-xl bg-surface-warm p-2.5 text-sm">
+                  <li key={m.id} className="min-w-0 rounded-xl bg-surface-warm p-2.5 text-sm">
                     <p className="truncate font-semibold text-ink">{m.title}</p>
-                    <p className="text-xs text-meta">by {m.contributorName} · {m.category}</p>
+                    <p className="truncate text-xs text-meta">by {m.contributorName} · {m.category}</p>
                   </li>
                 ))}
               </ul>

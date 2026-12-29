@@ -78,12 +78,19 @@ async def list_nudges(
     ).scalars().all()
     now = utcnow()
     out: list[dict[str, object]] = []
+    reactivated = False
     for n in rows:
         if n.status == "snoozed" and n.snoozed_until:
             su = n.snoozed_until if n.snoozed_until.tzinfo else n.snoozed_until.replace(tzinfo=timezone.utc)
             if su > now:
                 continue
+            n.status = "active"
+            n.snoozed_until = None
+            n.updated_at = now
+            reactivated = True
         out.append(await _serialize_nudge(db, n))
+    if reactivated:
+        await db.commit()
     return out
 
 

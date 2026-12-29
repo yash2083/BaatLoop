@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.entities import (
+    CallParticipant,
     CallRoom,
     ConnectionActivityEvent,
     Conversation,
@@ -128,8 +129,9 @@ async def compute_weekly_connection_score(db: AsyncSession, circle_id: str) -> d
     ).scalars().all()
 
     def tally(evts: list[ConnectionActivityEvent]) -> dict[str, int]:
+        call_keys = {e.ref_id or e.id for e in evts if e.event_type == "call_completed"}
         return {
-            "calls": sum(1 for e in evts if e.event_type == "call_completed"),
+            "calls": len(call_keys),
             "voice": sum(1 for e in evts if e.event_type == "voice_message"),
             "activities": sum(1 for e in evts if e.event_type in ("quest_completed", "ask_grandma_completed")),
             "memories": sum(1 for e in evts if e.event_type == "memory_approved"),
@@ -140,15 +142,26 @@ async def compute_weekly_connection_score(db: AsyncSession, circle_id: str) -> d
     cur_t = tally(list(events_cur))
     prev_t = tally(list(events_prev))
 
-    # Ground live counts in real existing tables too when events haven't been backfilled yet.
-    all_calls = int(
+    # Count only real completed calls with at least 2 joined participants for milestones.
+    ended_call_ids = list(
         (
             await db.execute(
-                select(func.count(CallRoom.id)).where(CallRoom.circle_id == circle_id, CallRoom.status == "ended")
+                select(CallRoom.id).where(CallRoom.circle_id == circle_id, CallRoom.status == "ended")
             )
-        ).scalar_one()
-        or 0
+        )
+        .scalars()
+        .all()
     )
+    all_calls = 0
+    if ended_call_ids:
+        joined_counts = (
+            await db.execute(
+                select(CallParticipant.room_id, func.count(CallParticipant.id))
+                .where(CallParticipant.room_id.in_(ended_call_ids), CallParticipant.joined_at.is_not(None))
+                .group_by(CallParticipant.room_id)
+            )
+        ).all()
+        all_calls = sum(1 for _, cnt in joined_counts if int(cnt) >= 2)
     all_memories = int(
         (
             await db.execute(

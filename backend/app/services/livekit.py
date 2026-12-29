@@ -3,9 +3,11 @@
 import time
 from dataclasses import dataclass
 
+import httpx
 import jwt
 
 from app.core.config import Settings, get_settings
+from app.core.logging import logger
 
 
 @dataclass(frozen=True)
@@ -67,3 +69,48 @@ def mint_room_token(
     }
     token = jwt.encode(claims, cfg.livekit_api_secret.strip(), algorithm="HS256")
     return token, caps.url, exp
+
+
+def _http_url_from_ws(url: str) -> str:
+    clean = url.strip().rstrip("/")
+    if clean.startswith("wss://"):
+        return "https://" + clean[len("wss://") :]
+    if clean.startswith("ws://"):
+        return "http://" + clean[len("ws://") :]
+    return clean
+
+
+async def remove_participant_from_room(
+    *,
+    room_name: str,
+    identity: str,
+    settings: Settings | None = None,
+) -> bool:
+    """Best-effort kick of a removed circle member from an active LiveKit room via Twirp RoomService."""
+    cfg = settings or get_settings()
+    caps = get_livekit_capabilities(cfg)
+    if not caps.configured or not caps.url:
+        return False
+    now = int(time.time())
+    admin_jwt = jwt.encode(
+        {
+            "iss": cfg.livekit_api_key.strip(),
+            "nbf": now - 5,
+            "exp": now + 60,
+            "video": {"roomAdmin": True, "room": room_name},
+        },
+        cfg.livekit_api_secret.strip(),
+        algorithm="HS256",
+    )
+    endpoint = f"{_http_url_from_ws(caps.url)}/twirp/livekit.RoomService/RemoveParticipant"
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {admin_jwt}", "Content-Type": "application/json"},
+                json={"room": room_name, "identity": identity},
+            )
+            return resp.status_code == 200
+    except httpx.HTTPError:
+        logger.warning("Could not remove participant from LiveKit room", extra={"action": "livekit_kick_failed"})
+        return False

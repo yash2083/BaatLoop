@@ -11,6 +11,7 @@ from app.core.errors import CreditExhaustedError, ForbiddenError, NotFoundError,
 from app.db.base import utcnow
 from app.db.session import get_db
 from app.models.entities import (
+    CallRoom,
     ChallengeEnrolment,
     CircleAdminSettings,
     Conversation,
@@ -37,6 +38,7 @@ from app.schemas.api import (
 )
 from app.services.access import require_circle_admin, require_circle_member
 from app.services.challenge_data import DAILY_PROMPTS
+from app.services.livekit import remove_participant_from_room
 from app.services.sarvam.chat import ChatModelProvider, strip_json_fence
 from app.services.sarvam.client import check_credit_reserve, record_job_run
 from app.services.sarvam.decisions import DecisionService
@@ -336,7 +338,18 @@ async def remove_member(
     now = utcnow()
     for inv in invites:
         inv.revoked_at = now
+    # Disconnect removed member from any active/ringing LiveKit rooms in this circle.
+    live_rooms = (
+        await db.execute(
+            select(CallRoom.livekit_room_name).where(
+                CallRoom.circle_id == circle_id,
+                CallRoom.status.in_(("ringing", "active")),
+            )
+        )
+    ).scalars().all()
     await db.commit()
+    for room_name in live_rooms:
+        await remove_participant_from_room(room_name=room_name, identity=target.user_id)
     return Response(status_code=204)
 
 
