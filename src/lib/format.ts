@@ -28,7 +28,12 @@ export function formatDate(iso: string): string {
 }
 
 export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean).slice(0, 2);
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .map((p) => p.replace(/^[^\p{L}\p{N}]+/u, ""))
+    .filter(Boolean)
+    .slice(0, 2);
   return (
     parts
       .map((p) => (Array.from(p)[0] ?? "").toUpperCase())
