@@ -81,6 +81,7 @@ export interface VoiceUpload {
  */
 export interface BaatLoopService {
   signUpInstant(email: string, password: string): Promise<{ created: boolean; email: string }>;
+  signInDemo(email: string): Promise<{ accessToken: string; refreshToken?: string; expiresIn?: number; email: string }>;
   getProfile(): Promise<Profile>;
   updateProfile(patch: Partial<Omit<Profile, "id">>): Promise<Profile>;
 

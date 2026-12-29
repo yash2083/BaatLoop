@@ -182,3 +182,81 @@ def test_sarvam_key_and_urls_strip_whitespace_and_quotes() -> None:
     assert s.sarvam_api_key == "sk_dummy_value"
     assert s.sarvam_base_url == "https://api.sarvam.ai"
     assert s.sarvam_v2_base_url == "https://api.sarvam.ai/v2"
+
+
+@pytest.mark.asyncio
+async def test_demo_login_allowlist_and_mocked_exchange(client, monkeypatch) -> None:
+    import httpx
+    from app.core.config import Settings, get_settings
+
+    ac, app = client
+    prev = app.dependency_overrides.get(get_settings)
+
+    class _FakeResp:
+        def __init__(self, status_code: int, payload: dict):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    calls = []
+
+    class _FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, headers=None, json=None):
+            calls.append((url, json))
+            if url.endswith("/admin/generate_link"):
+                return _FakeResp(200, {"hashed_token": "tok_hash_123"})
+            if url.endswith("/auth/v1/verify"):
+                return _FakeResp(200, {"access_token": "jwt_abc", "refresh_token": "ref_xyz", "expires_in": 3600})
+            return _FakeResp(404, {})
+
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeClient)
+
+    def _override_settings(enabled: bool = True):
+        return lambda: Settings(
+            app_env="test",
+            supabase_url="https://example.supabase.co",
+            supabase_service_role_key="service-role-dummy",
+            enable_demo_login=enabled,
+            demo_login_emails="judge@baatloop.app,nani.demo@baatloop.app",
+        )
+
+    try:
+        # 1. Non-demo emails must ALWAYS be rejected with 403.
+        app.dependency_overrides[get_settings] = _override_settings(True)
+        r_bad = await ac.post("/api/v1/auth/demo-login", json={"email": "real.user@example.com"})
+        assert r_bad.status_code == 403
+        assert len(calls) == 0
+
+        # 2. Disabled flag must reject even allowlisted demo emails.
+        app.dependency_overrides[get_settings] = _override_settings(False)
+        r_off = await ac.post("/api/v1/auth/demo-login", json={"email": "judge@baatloop.app"})
+        assert r_off.status_code == 403
+        assert len(calls) == 0
+
+        # 3. Allowlisted demo emails mint a real session via generate_link -> verify.
+        app.dependency_overrides[get_settings] = _override_settings(True)
+        for demo_email in ("judge@baatloop.app", "NANI.DEMO@BAATLOOP.APP"):
+            r_ok = await ac.post("/api/v1/auth/demo-login", json={"email": demo_email})
+            assert r_ok.status_code == 200
+            body = r_ok.json()
+            assert body["accessToken"] == "jwt_abc"
+            assert body["refreshToken"] == "ref_xyz"
+            assert body["expiresIn"] == 3600
+            assert body["email"] == demo_email.lower()
+        assert len(calls) == 4
+    finally:
+        if prev is not None:
+            app.dependency_overrides[get_settings] = prev
+        else:
+            app.dependency_overrides.pop(get_settings, None)

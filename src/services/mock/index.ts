@@ -147,6 +147,10 @@ export const mockService: BaatLoopService = {
     await delay(120);
     return { created: true, email };
   },
+  async signInDemo(email) {
+    await delay(120);
+    return { accessToken: `demo:${email}`, email };
+  },
   async getProfile() {
     await delay(120);
     return profile();

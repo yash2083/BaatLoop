@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     dev_jwt_secret: str = "dev-only-secret-change-me"
     signing_secret: str = "dev-only-media-signing-secret-change-me"
 
+    # Passwordless demo sign-in allowlist (strictly isolated demo accounts only).
+    enable_demo_login: bool = True
+    demo_login_emails: str = "judge@baatloop.app,nani.demo@baatloop.app"
+
     # Server-side Sarvam credentials & endpoints (never returned to browser).
     sarvam_api_key: str = ""
     sarvam_base_url: str = "https://api.sarvam.ai"
@@ -139,6 +143,10 @@ class Settings(BaseSettings):
     @property
     def dev_auth_enabled(self) -> bool:
         return self.allow_dev_auth and not self.is_production
+
+    @property
+    def demo_login_email_set(self) -> set[str]:
+        return {e.strip().lower() for e in self.demo_login_emails.split(",") if e.strip()}
 
     @property
     def sarvam_configured(self) -> bool:

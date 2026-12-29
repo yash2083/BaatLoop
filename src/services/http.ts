@@ -75,6 +75,8 @@ function hydrateLearningUrls(a: WeeklyLearningActivity): WeeklyLearningActivity 
 export const httpService: BaatLoopService = {
   signUpInstant: (email, password) =>
     apiRequest(`${V1}/auth/signup`, { method: "POST", body: { email, password } }),
+  signInDemo: (email) =>
+    apiRequest(`${V1}/auth/demo-login`, { method: "POST", body: { email } }),
   getProfile: () => apiRequest(`${V1}/profile`),
   updateProfile: (patch) => apiRequest(`${V1}/profile`, { method: "PATCH", body: patch }),
 

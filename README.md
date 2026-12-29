@@ -8,7 +8,7 @@ BaatLoop is an AI-powered multilingual family connection and memory platform bui
 
 1. *(Optional warm-up)* Open [baatloop-api.onrender.com/health](https://baatloop-api.onrender.com/health) ~30 seconds before signing in if the Render free-tier backend is asleep.
 2. Go to [baatloop.vercel.app/auth?mode=login](https://baatloop.vercel.app/auth?mode=login) and stay on the **Sign in** tab.
-3. Sign in with the dedicated, isolated judge account *(passwords are provided privately in the hackathon submission form so public bots cannot exhaust shared Sarvam credits or alter the seeded circle)*:
+3. Sign in with the dedicated, isolated judge account *(no password required — leave the password blank, type anything, or click **Try demo account (no password)**)*:
    - **Primary login (Owner — `Aarav Sharma`, English):** `judge@baatloop.app`
    - **Optional 2nd login (for 2-device WebRTC calling — `Nani`, Hindi):** `nani.demo@baatloop.app`
 4. Explore the seeded **`Sharma Demo Family`** circle (6 members across English, Hindi, Bengali, and Kannada):
@@ -163,7 +163,7 @@ npx tsc --noEmit
 npm test
 npm run build
 
-# Backend — 59/59 pytest passed
+# Backend — 60/60 pytest passed
 cd backend
 pytest
 ```

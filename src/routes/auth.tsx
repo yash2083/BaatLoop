@@ -42,6 +42,8 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+const DEMO_LOGIN_EMAILS = new Set(["judge@baatloop.app", "nani.demo@baatloop.app"]);
+
 interface Errors {
   email?: string;
   password?: string;
@@ -178,18 +180,84 @@ function AuthPage() {
     }
   };
 
+  const cleanEmailInput = email.trim().toLowerCase();
+  const isDemoLoginEmail = !signup && DEMO_LOGIN_EMAILS.has(cleanEmailInput);
+
+  const completeSignIn = async (
+    cleanEmail: string,
+    accessToken: string,
+    refreshToken?: string,
+    expiresIn?: number,
+  ) => {
+    const tokenOpts = {
+      accessToken,
+      ...(refreshToken ? { refreshToken } : {}),
+      ...(expiresIn ? { expiresIn } : {}),
+      circleId: "",
+    };
+    startSession(cleanEmail, !signup, tokenOpts);
+    const circles = await service.listCircles();
+    const firstCircle = circles[0];
+    if (firstCircle) {
+      startSession(cleanEmail, true, { ...tokenOpts, circleId: firstCircle.id });
+    }
+    if (invite) void navigate({ to: "/invite/$token", params: { token: invite } });
+    else if (safeRedirectTarget(redirectTo)) void navigate({ to: safeRedirectTarget(redirectTo)! as never });
+    else if (signup || !firstCircle) void navigate({ to: "/onboarding" });
+    else void navigate({ to: "/app/home" });
+  };
+
+  const signInWithDemo = async (demoEmail: string) => {
+    setAuthError(null);
+    setAuthNotice(null);
+    setErrors({});
+    setBusy(true);
+    const cleanEmail = demoEmail.trim().toLowerCase();
+    if (DEMO_MODE) {
+      window.setTimeout(() => {
+        startSession(cleanEmail, true);
+        if (invite) void navigate({ to: "/invite/$token", params: { token: invite } });
+        else void navigate({ to: "/app/home" });
+      }, 200);
+      return;
+    }
+    try {
+      const res = await service.signInDemo(cleanEmail);
+      await completeSignIn(cleanEmail, res.accessToken, res.refreshToken, res.expiresIn);
+    } catch (err) {
+      endSession();
+      if (err instanceof ApiError) {
+        if (err.status === 403) setAuthError("Passwordless demo sign-in is disabled for this account.");
+        else if (err.status === 429) setAuthError("Too many demo sign-in attempts. Please wait a few minutes and try again.");
+        else setAuthError(friendlyError(err));
+      } else {
+        setAuthError(
+          "We couldn't reach the server right now. On the free tier the server may be waking up (around 25 seconds) — please try again in a moment.",
+        );
+      }
+      setBusy(false);
+    }
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     setAuthNotice(null);
+    const cleanEmail = email.trim().toLowerCase();
+    const isDemo = !signup && DEMO_LOGIN_EMAILS.has(cleanEmail);
     const next: Errors = {};
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "Enter a valid email address.";
-    if (password.length < 8) next.password = "Use at least 8 characters.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) next.email = "Enter a valid email address.";
+    if (!isDemo && password.length < 8) next.password = "Use at least 8 characters.";
     if (signup && confirm !== password) next.confirm = "The two passwords don't match.";
     setErrors(next);
     if (Object.keys(next).length > 0) return;
+
+    if (isDemo) {
+      await signInWithDemo(cleanEmail);
+      return;
+    }
+
     setBusy(true);
-    const cleanEmail = email.trim().toLowerCase();
 
     if (DEMO_MODE) {
       window.setTimeout(() => {
@@ -263,22 +331,7 @@ function AuthPage() {
         accessToken = `dev:${slug}:${cleanEmail}`;
       }
 
-      const tokenOpts = {
-        accessToken,
-        ...(refreshToken ? { refreshToken } : {}),
-        ...(expiresIn ? { expiresIn } : {}),
-        circleId: "",
-      };
-      startSession(cleanEmail, !signup, tokenOpts);
-      const circles = await service.listCircles();
-      const firstCircle = circles[0];
-      if (firstCircle) {
-        startSession(cleanEmail, true, { ...tokenOpts, circleId: firstCircle.id });
-      }
-      if (invite) void navigate({ to: "/invite/$token", params: { token: invite } });
-      else if (safeRedirectTarget(redirectTo)) void navigate({ to: safeRedirectTarget(redirectTo)! as never });
-      else if (signup || !firstCircle) void navigate({ to: "/onboarding" });
-      else void navigate({ to: "/app/home" });
+      await completeSignIn(cleanEmail, accessToken, refreshToken, expiresIn);
     } catch (err) {
       endSession();
       if (err instanceof ApiError) {
@@ -416,6 +469,11 @@ function AuthPage() {
                 {show ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
               </button>
             </div>
+            {isDemoLoginEmail ? (
+              <p className="mt-1.5 text-sm text-ink-soft">
+                No password needed for this demo account — leave blank or type anything.
+              </p>
+            ) : null}
             {errors.password ? (
               <p id="password-error" className="mt-1.5 text-sm font-medium text-destructive">
                 {errors.password}
@@ -457,7 +515,17 @@ function AuthPage() {
             {busy ? "One moment…" : "Continue"}
           </Button>
           {!signup ? (
-            <div className="text-center">
+            <div className="space-y-2 text-center">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full"
+                disabled={busy}
+                onClick={() => void signInWithDemo("judge@baatloop.app")}
+              >
+                Try demo account (no password)
+              </Button>
               <button
                 type="button"
                 className="min-h-11 cursor-pointer text-sm font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline"
