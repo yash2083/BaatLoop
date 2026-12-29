@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { CircleSwitcher } from "./CircleSwitcher";
 import { DemoBadge } from "./DemoBadge";
-import { NotificationsButton } from "./NotificationsButton";
 import { UserMenu } from "./UserMenu";
 import { MAIN_NAV, titleForPath } from "./nav";
 
@@ -35,7 +34,6 @@ export function TopBar() {
             <DemoBadge />
           </span>
           <CircleSwitcher className="hidden w-52 md:flex" />
-          <NotificationsButton />
           <UserMenu />
         </div>
       </div>

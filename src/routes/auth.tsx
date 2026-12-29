@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Eye, EyeOff, FlaskConical, Loader2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,12 @@ import { DEMO_MODE, service } from "@/services";
 interface AuthSearch {
   mode?: "login" | "signup";
   invite?: string;
+  redirect_to?: string;
+}
+
+function safeRedirectTarget(raw?: string): string | null {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return null;
+  return raw;
 }
 
 export const Route = createFileRoute("/auth")({
@@ -21,6 +27,7 @@ export const Route = createFileRoute("/auth")({
     const result: AuthSearch = {};
     if (search["mode"] === "signup" || search["mode"] === "login") result.mode = search["mode"];
     if (typeof search["invite"] === "string" && search["invite"]) result.invite = search["invite"];
+    if (typeof search["redirect_to"] === "string" && search["redirect_to"]) result.redirect_to = search["redirect_to"];
     return result;
   },
   head: () => ({
@@ -47,7 +54,7 @@ function friendlyAuthError(status: number, raw: string, code?: string): string {
 }
 
 function AuthPage() {
-  const { mode = "login", invite } = Route.useSearch();
+  const { mode = "login", invite, redirect_to: redirectTo } = Route.useSearch();
   const navigate = useNavigate();
   const signup = mode === "signup";
   const [email, setEmail] = useState("");
@@ -58,10 +65,75 @@ function AuthPage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recoveryToken, setRecoveryToken] = useState<string | null>(null);
 
   const supabaseUrl = ((import.meta.env["VITE_SUPABASE_URL"] as string | undefined) ?? "").trim().replace(/\/+$/, "");
   const supabaseAnon = ((import.meta.env["VITE_SUPABASE_ANON_KEY"] as string | undefined) ?? "").trim();
   const hasSupabase = Boolean(supabaseUrl && supabaseAnon);
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.title = recoveryToken
+        ? "Reset password · BaatLoop"
+        : signup
+          ? "Create account · BaatLoop"
+          : "Sign in · BaatLoop";
+    }
+  }, [recoveryToken, signup]);
+
+  // Handle Supabase recovery links (`#access_token=...&type=recovery`) (A8).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hash = window.location.hash.replace(/^#/, "");
+    if (!hash) return;
+    const params = new URLSearchParams(hash);
+    const token = params.get("access_token");
+    if (params.get("type") === "recovery" && token) {
+      setRecoveryToken(token);
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, []);
+
+  const submitNewPassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+    if (password.length < 8) {
+      setErrors({ password: "Use at least 8 characters." });
+      return;
+    }
+    if (confirm !== password) {
+      setErrors({ confirm: "The two passwords don't match." });
+      return;
+    }
+    setErrors({});
+    if (!recoveryToken || !hasSupabase) return;
+    setBusy(true);
+    try {
+      const resp = await fetch(`${supabaseUrl}/auth/v1/user`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: supabaseAnon,
+          Authorization: `Bearer ${recoveryToken}`,
+        },
+        body: JSON.stringify({ password }),
+      });
+      if (!resp.ok) {
+        const data = (await resp.json().catch(() => ({}))) as { msg?: string; error_description?: string };
+        setAuthError(data.error_description ?? data.msg ?? "Could not update password. Request a new reset link.");
+        return;
+      }
+      setRecoveryToken(null);
+      setPassword("");
+      setConfirm("");
+      setAuthNotice("Your password has been updated. You can sign in now.");
+    } catch {
+      setAuthError("Could not reach the authentication service. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const requestPasswordReset = async () => {
     setAuthError(null);
@@ -198,6 +270,7 @@ function AuthPage() {
         startSession(cleanEmail, true, { ...tokenOpts, circleId: firstCircle.id });
       }
       if (invite) void navigate({ to: "/invite/$token", params: { token: invite } });
+      else if (safeRedirectTarget(redirectTo)) void navigate({ to: safeRedirectTarget(redirectTo)! as never });
       else if (signup || !firstCircle) void navigate({ to: "/onboarding" });
       else void navigate({ to: "/app/home" });
     } catch (err) {
@@ -205,7 +278,9 @@ function AuthPage() {
       if (err instanceof ApiError) {
         setAuthError(friendlyError(err));
       } else {
-        setAuthError("We couldn't reach the authentication or backend service. Please try again.");
+        setAuthError(
+          "We couldn't reach the server right now. On the free tier the server may be waking up (around 25 seconds) — please try again in a moment.",
+        );
       }
       setBusy(false);
     }
@@ -217,6 +292,48 @@ function AuthPage() {
         <Logo />
       </Link>
       <main className="card-surface mt-6 w-full max-w-md p-5 sm:p-8">
+        {recoveryToken ? (
+          <>
+            <h1 className="text-2xl font-extrabold text-ink">Set a new password</h1>
+            <p className="mt-1 text-muted-foreground">Choose a new password with at least 8 characters.</p>
+            <form className="mt-5 space-y-4" onSubmit={(e) => void submitNewPassword(e)} noValidate>
+              <div>
+                <Label htmlFor="new-password">New password</Label>
+                <Input
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  className="mt-1.5"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                {errors.password ? <p className="mt-1.5 text-sm font-medium text-destructive">{errors.password}</p> : null}
+              </div>
+              <div>
+                <Label htmlFor="confirm-new-password">Confirm new password</Label>
+                <Input
+                  id="confirm-new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  className="mt-1.5"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                />
+                {errors.confirm ? <p className="mt-1.5 text-sm font-medium text-destructive">{errors.confirm}</p> : null}
+              </div>
+              {authError ? (
+                <p className="rounded-xl bg-destructive/10 p-3 text-sm font-medium text-destructive" role="alert">
+                  {authError}
+                </p>
+              ) : null}
+              <Button type="submit" size="lg" className="w-full" disabled={busy}>
+                {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+                Update password
+              </Button>
+            </form>
+          </>
+        ) : (
+        <>
         <h1 className="text-2xl font-extrabold text-ink">{signup ? "Create your account" : "Welcome back"}</h1>
         <p className="mt-1 text-muted-foreground">
           {signup ? "A few details and your family space is ready." : "Your family's conversations are waiting."}
@@ -346,6 +463,8 @@ function AuthPage() {
             </div>
           ) : null}
         </form>
+        </>
+        )}
       </main>
     </div>
   );

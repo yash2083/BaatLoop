@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { MoreHorizontal, ShieldCheck, UserPlus } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { LogOut, MoreHorizontal, ShieldCheck, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FamilyMemberCard } from "@/components/family/FamilyMemberCard";
 import { InviteFamilyDialog } from "@/components/family/InviteFamilyDialog";
+import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { RouteError, RoutePending } from "@/components/feedback/RouteStates";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getSession } from "@/features/session/session";
+import { getSession, updateSession } from "@/features/session/session";
 import { useActiveCircle } from "@/hooks/use-circle";
 import { friendlyError } from "@/lib/api/client";
 import { initials } from "@/lib/format";
@@ -31,11 +32,32 @@ export const Route = createFileRoute("/app/family")({
 });
 
 function FamilyPage() {
-  const { circleId, circle, canAdmin } = useActiveCircle();
+  const { circleId, circle, circles, canAdmin } = useActiveCircle();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { data: members } = useSuspenseQuery(membersQuery(circleId));
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const name = circle?.name ?? "Your family";
+  const me = members.find((m) => m.isYou);
+
+  const leaveCircle = useMutation({
+    mutationFn: () => service.removeMember(circleId, me!.id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["circles"] });
+      const remaining = circles.filter((c) => c.id !== circleId);
+      if (remaining[0]) {
+        updateSession({ circleId: remaining[0].id });
+        toast.success(`Left ${name}`);
+        void navigate({ to: "/app/home" });
+      } else {
+        updateSession({ onboarded: false, circleId: "" });
+        toast.success(`Left ${name}`);
+        void navigate({ to: "/onboarding" });
+      }
+    },
+    onError: (err) => toast.error("Could not leave circle", { description: friendlyError(err) }),
+  });
 
   const saveGen = useMutation({
     mutationFn: ({ member, label }: { member: FamilyMember; label: GenerationLabel | null }) =>
@@ -63,26 +85,42 @@ function FamilyPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button size="lg" className="flex-1 sm:flex-none" onClick={() => setInviteOpen(true)}>
-            <UserPlus aria-hidden="true" />
-            Invite family
-          </Button>
           {canAdmin ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon-lg" aria-label="Manage circle">
-                  <MoreHorizontal aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuItem asChild className="min-h-11 text-[15px]">
-                  <Link to="/app/admin">
-                    <ShieldCheck aria-hidden="true" />
-                    Manage circle
-                  </Link>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <>
+              <Button size="lg" className="flex-1 sm:flex-none" onClick={() => setInviteOpen(true)}>
+                <UserPlus aria-hidden="true" />
+                Invite family
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon-lg" aria-label="Manage circle">
+                    <MoreHorizontal aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem asChild className="min-h-11 text-[15px]">
+                    <Link to="/app/admin">
+                      <ShieldCheck aria-hidden="true" />
+                      Manage circle
+                    </Link>
+                  </DropdownMenuItem>
+                  {me ? (
+                    <DropdownMenuItem
+                      className="min-h-11 text-[15px] text-destructive"
+                      onSelect={() => setConfirmLeave(true)}
+                    >
+                      <LogOut aria-hidden="true" />
+                      Leave circle
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          ) : me ? (
+            <Button variant="outline" size="lg" className="text-destructive" onClick={() => setConfirmLeave(true)}>
+              <LogOut aria-hidden="true" />
+              Leave circle
+            </Button>
           ) : null}
         </div>
       </section>
@@ -111,6 +149,16 @@ function FamilyPage() {
       </section>
 
       <InviteFamilyDialog circleId={circleId} circleName={name} open={inviteOpen} onOpenChange={setInviteOpen} />
+      <ConfirmDialog
+        open={confirmLeave}
+        onOpenChange={setConfirmLeave}
+        title={`Leave ${name}?`}
+        description="You won't be able to view this circle's conversations until someone invites you again. If you are the only owner, transfer ownership first."
+        confirmLabel="Leave circle"
+        onConfirm={() => {
+          if (me) leaveCircle.mutate();
+        }}
+      />
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
 import { Logo } from "@/components/brand/Logo";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
 import { Button } from "@/components/ui/button";
+import { useSession } from "@/features/session/session";
 import { pageMeta } from "@/lib/seo";
 
 export const Route = createFileRoute("/")({
@@ -154,6 +155,8 @@ function HeroPreview() {
 }
 
 function Landing() {
+  const session = useSession();
+  const signedIn = Boolean(session?.onboarded);
   return (
     <div className="min-h-dvh overflow-x-clip bg-background">
       <header className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6 lg:px-9">
@@ -167,16 +170,27 @@ function Landing() {
           <Button asChild variant="ghost" className="hidden text-ink sm:inline-flex">
             <a href="#how-it-works">How it works</a>
           </Button>
-          <Button asChild variant="ghost" className="text-ink">
-            <Link to="/auth" search={{ mode: "login" }}>
-              Sign in
-            </Link>
-          </Button>
-          <Button asChild className="hidden md:inline-flex">
-            <Link to="/auth" search={{ mode: "signup" }}>
-              Start a family circle
-            </Link>
-          </Button>
+          {signedIn ? (
+            <Button asChild>
+              <Link to="/app/home">
+                Open BaatLoop
+                <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          ) : (
+            <>
+              <Button asChild variant="ghost" className="text-ink">
+                <Link to="/auth" search={{ mode: "login" }}>
+                  Sign in
+                </Link>
+              </Button>
+              <Button asChild className="hidden md:inline-flex">
+                <Link to="/auth" search={{ mode: "signup" }}>
+                  Start a family circle
+                </Link>
+              </Button>
+            </>
+          )}
         </nav>
       </header>
 
@@ -278,7 +292,12 @@ function Landing() {
       <footer className="border-t border-border">
         <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-3 px-4 py-6 text-sm text-ink-soft sm:flex-row sm:items-center sm:px-6 lg:px-9">
           <Logo />
-          <p>One family. Many languages. Every story remembered.</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link to="/privacy" className="font-medium underline underline-offset-4 hover:text-ink">
+              Privacy &amp; Data
+            </Link>
+            <p>One family. Many languages. Every story remembered.</p>
+          </div>
         </div>
       </footer>
     </div>

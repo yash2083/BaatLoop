@@ -84,7 +84,7 @@ export function FamilyMemberCard({
 
       <div className="mt-auto pt-1">
         <Button asChild variant="outline" className="h-11 w-full sm:w-auto">
-          <Link to="/app/record">
+          <Link to="/app/record" {...(!member.isYou ? { search: { prompt: `Say hello to ${member.displayName}` } } : {})}>
             <Mic aria-hidden="true" />
             Send voice message
           </Link>

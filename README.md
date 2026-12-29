@@ -141,12 +141,12 @@ BaatLoop implements both **Twilio WhatsApp** (default: `WHATSAPP_PROVIDER=twilio
 ## Verification
 
 ```sh
-# Frontend — 0 type errors, 15/15 Vitest passed, production build clean
+# Frontend — 0 type errors, 16/16 Vitest passed, production build clean
 npx tsc --noEmit
 npm test
 npm run build
 
-# Backend — 35/35 pytest passed
+# Backend — 54/54 pytest passed
 cd backend
 pytest
 ```

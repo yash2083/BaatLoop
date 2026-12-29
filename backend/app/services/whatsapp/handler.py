@@ -1,6 +1,7 @@
 import hashlib
 import secrets
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,10 +44,15 @@ def _as_utc(dt: datetime) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
-def _in_quiet_hours(prefs: UserSettings | None, now: datetime | None = None) -> bool:
+def _in_quiet_hours(prefs: UserSettings | None, now: datetime | None = None, tz_name: str = "Asia/Kolkata") -> bool:
     if prefs is None or not prefs.quiet_hours_enabled:
         return False
-    cur = (now or utcnow()).strftime("%H:%M")
+    try:
+        tz = ZoneInfo(tz_name or "Asia/Kolkata")
+    except ZoneInfoNotFoundError:
+        tz = ZoneInfo("Asia/Kolkata")
+    local_now = _as_utc(now or utcnow()).astimezone(tz)
+    cur = local_now.strftime("%H:%M")
     start, end = prefs.quiet_from, prefs.quiet_to
     if start <= end:
         return start <= cur < end
@@ -448,9 +454,21 @@ class WhatsAppBotService:
             )
         ).all()
 
+        from app.models.entities import FamilyMemberCallSettings
+
         sent_count = 0
         for recipient_link, prefs in rows:
-            if _in_quiet_hours(prefs):
+            mcs = (
+                await db.execute(
+                    select(FamilyMemberCallSettings.timezone)
+                    .join(FamilyMember, FamilyMember.id == FamilyMemberCallSettings.family_member_id)
+                    .where(
+                        FamilyMember.circle_id == conv.circle_id,
+                        FamilyMember.user_id == recipient_link.user_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if _in_quiet_hours(prefs, tz_name=mcs or "Asia/Kolkata"):
                 continue
             text, lang_label, audio_bytes = await self._prepare_message_for_recipient(
                 db, msg, recipient_link.preferred_language, recipient_link.send_voice_replies

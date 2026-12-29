@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Camera, Loader2 } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Logo } from "@/components/brand/Logo";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
@@ -15,6 +15,24 @@ import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { DEMO_MODE, service } from "@/services";
 
+const WIZARD_KEY = "baatloop.onboarding.draft.v1";
+
+function extractInviteToken(raw: string): string {
+  const cleaned = raw.trim();
+  if (!cleaned) return "";
+  try {
+    const url = new URL(cleaned);
+    const match = url.pathname.match(/\/invite\/([^/?#]+)/i);
+    if (match?.[1]) return decodeURIComponent(match[1]);
+    return url.pathname.split("/").filter(Boolean).pop() ?? "";
+  } catch {
+    const noQuery = cleaned.split(/[?#]/)[0] ?? "";
+    const match = noQuery.match(/\/invite\/([^/\s]+)/i);
+    if (match?.[1]) return match[1];
+    return noQuery.split("/").map((p) => p.trim()).filter(Boolean).pop() ?? "";
+  }
+}
+
 export const Route = createFileRoute("/onboarding")({
   ssr: false,
   beforeLoad: () => {
@@ -26,17 +44,31 @@ export const Route = createFileRoute("/onboarding")({
 
 function Onboarding() {
   const navigate = useNavigate();
-  const [step, setStep] = useState(1);
-  const [name, setName] = useState(getSession()?.displayName ?? "");
-  const [avatar, setAvatar] = useState<string | null>(null);
-  const [interfaceLanguage, setInterfaceLanguage] = useState("en-IN");
-  const [spokenLanguage, setSpokenLanguage] = useState("en-IN");
-  const [circleMode, setCircleMode] = useState<"create" | "join">("create");
-  const [circleName, setCircleName] = useState("");
-  const [inviteLink, setInviteLink] = useState("");
+  const loadDraft = () => {
+    try {
+      const raw = window.sessionStorage.getItem(WIZARD_KEY);
+      return raw ? (JSON.parse(raw) as { step?: number; name?: string; spokenLanguage?: string; circleMode?: "create" | "join"; circleName?: string; inviteLink?: string }) : {};
+    } catch {
+      return {};
+    }
+  };
+  const initial = loadDraft();
+  const [step, setStep] = useState(initial.step && initial.step >= 1 && initial.step <= 3 ? initial.step : 1);
+  const [name, setName] = useState(initial.name ?? getSession()?.displayName ?? "");
+  const [spokenLanguage, setSpokenLanguage] = useState(initial.spokenLanguage ?? "en-IN");
+  const [circleMode, setCircleMode] = useState<"create" | "join">(initial.circleMode ?? "create");
+  const [circleName, setCircleName] = useState(initial.circleName ?? "");
+  const [inviteLink, setInviteLink] = useState(initial.inviteLink ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(WIZARD_KEY, JSON.stringify({ step, name, spokenLanguage, circleMode, circleName, inviteLink }));
+    } catch {
+      // Ignore storage errors in private mode.
+    }
+  }, [step, name, spokenLanguage, circleMode, circleName, inviteLink]);
 
   const next = async (e: FormEvent) => {
     e.preventDefault();
@@ -55,17 +87,29 @@ function Onboarding() {
     }
     const profile = {
       displayName: name.trim(),
-      interfaceLanguage,
+      interfaceLanguage: "en-IN",
       preferredSpokenLanguage: spokenLanguage,
     };
     if (circleMode === "join") {
-      const token = inviteLink.trim().split("/").filter(Boolean).pop() ?? "";
+      const token = extractInviteToken(inviteLink);
       if (!token) {
         setError("Paste the invite link or code a relative sent you.");
         return;
       }
-      updateSession(profile);
-      void navigate({ to: "/invite/$token", params: { token } });
+      setBusy(true);
+      try {
+        updateSession(profile);
+        if (!DEMO_MODE) await service.updateProfile(profile);
+        try {
+          window.sessionStorage.removeItem(WIZARD_KEY);
+        } catch {
+          // ignore
+        }
+        void navigate({ to: "/invite/$token", params: { token } });
+      } catch (cause) {
+        setError(friendlyError(cause));
+        setBusy(false);
+      }
       return;
     }
     if (circleName.trim().length < 2) {
@@ -78,6 +122,11 @@ function Onboarding() {
       if (!DEMO_MODE) await service.updateProfile(profile);
       const circle = await service.createCircle(circleName.trim());
       updateSession({ onboarded: true, circleId: circle.id });
+      try {
+        window.sessionStorage.removeItem(WIZARD_KEY);
+      } catch {
+        // ignore
+      }
       toast.success(`${circle.name} is ready`);
       void navigate({ to: "/app/home" });
     } catch (cause) {
@@ -118,47 +167,23 @@ function Onboarding() {
                 />
               </div>
               <div className="flex items-center gap-4">
-                <FamilyAvatar name={name || "You"} src={avatar} size="lg" />
-                <div>
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) setAvatar(URL.createObjectURL(file));
-                    }}
-                  />
-                  <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
-                    <Camera aria-hidden="true" />
-                    {avatar ? "Change photo" : "Add a photo"}
-                  </Button>
-                  <p className="mt-1.5 text-sm text-muted-foreground">Optional — you can skip this.</p>
-                </div>
+                <FamilyAvatar name={name || "You"} size="lg" />
+                <p className="text-sm text-muted-foreground">Your initials appear as your family avatar.</p>
               </div>
             </div>
           ) : null}
 
           {step === 2 ? (
             <div className="space-y-5">
-              <h1 className="text-2xl font-extrabold text-ink">Which languages suit you?</h1>
+              <h1 className="text-2xl font-extrabold text-ink">Which language suits you best?</h1>
               <div>
-                <Label htmlFor="interface-language">Show the app in</Label>
-                <div className="mt-1.5">
-                  <LanguageSelect id="interface-language" value={interfaceLanguage} onChange={setInterfaceLanguage} />
-                </div>
-              </div>
-              <div>
-                <Label htmlFor="spoken-language">I prefer to speak and listen in</Label>
+                <Label htmlFor="spoken-language">I prefer to speak, read and listen in</Label>
                 <div className="mt-1.5">
                   <LanguageSelect id="spoken-language" value={spokenLanguage} onChange={setSpokenLanguage} />
                 </div>
               </div>
               <p className="rounded-xl bg-surface-warm p-3.5 text-sm text-ink">
-                You can change these any time in Settings. In this demo the app itself stays in English.
+                Menus and buttons are currently in English, while voice notes, translations, and Ask BaatLoop use your chosen language. You can change this anytime in Settings.
               </p>
             </div>
           ) : null}

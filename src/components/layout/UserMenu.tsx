@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LogOut, Settings, ShieldCheck } from "lucide-react";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
@@ -16,6 +16,7 @@ import { profileQuery } from "@/services/queries";
 
 export function UserMenu() {
   const session = useSession();
+  const queryClient = useQueryClient();
   const { data: profile } = useQuery(profileQuery());
   const { canAdmin } = useActiveCircle();
   const navigate = useNavigate();
@@ -52,6 +53,7 @@ export function UserMenu() {
         <DropdownMenuItem
           className="min-h-11 text-[15px]"
           onSelect={() => {
+            queryClient.clear();
             endSession();
             void navigate({ to: "/" });
           }}

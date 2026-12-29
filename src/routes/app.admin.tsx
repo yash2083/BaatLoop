@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { getSession } from "@/features/session/session";
 import { useActiveCircle } from "@/hooks/use-circle";
 import { friendlyError } from "@/lib/api/client";
@@ -225,38 +224,10 @@ function AdminContent({ circleId, circleName, isOwner }: { circleId: string; cir
         </div>
       </section>
 
-      <section className="card-surface p-4 sm:p-6" aria-labelledby="admin-challenge">
-        <h2 id="admin-challenge" className="text-xl font-bold text-ink">
-          Reconnect Challenge
-        </h2>
-        <div className="mt-4 space-y-4">
-          <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
-            <Label htmlFor="admin-challenge-on" className="text-[15px]">
-              Offer the 7-day challenge to this circle
-            </Label>
-            <Switch
-              id="admin-challenge-on"
-              checked={settings.challengeEnabled}
-              onCheckedChange={(v) => saveSettings.mutate({ challengeEnabled: v })}
-            />
-          </div>
-          <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
-            <Label htmlFor="admin-challenge-remind" className="text-[15px]">
-              Send a gentle daily reminder
-            </Label>
-            <Switch
-              id="admin-challenge-remind"
-              checked={settings.challengeReminders}
-              onCheckedChange={(v) => saveSettings.mutate({ challengeReminders: v })}
-            />
-          </div>
-        </div>
-      </section>
-
       <p className="flex items-start gap-2 rounded-xl bg-sage-soft p-4 text-sm text-ink">
         <Lock className="mt-0.5 size-4 shrink-0 text-sage-deep" aria-hidden="true" />
         Admins see the same conversations as any other member. Being an admin doesn't give access to anyone's private
-        messages.
+        messages or private memories.
       </p>
 
       <InviteFamilyDialog circleId={circleId} circleName={circleName} open={inviteOpen} onOpenChange={setInviteOpen} />

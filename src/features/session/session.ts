@@ -63,6 +63,9 @@ async function refreshSupabaseToken(session: DemoSession): Promise<string | null
     });
     if (!resp.ok) {
       write(null);
+      if (typeof window !== "undefined" && /^\/(app|onboarding)(\/|$)/.test(window.location.pathname)) {
+        window.location.assign("/auth?mode=login");
+      }
       return null;
     }
     const data = (await resp.json()) as {
@@ -72,6 +75,9 @@ async function refreshSupabaseToken(session: DemoSession): Promise<string | null
     };
     if (!data.access_token) {
       write(null);
+      if (typeof window !== "undefined" && /^\/(app|onboarding)(\/|$)/.test(window.location.pathname)) {
+        window.location.assign("/auth?mode=login");
+      }
       return null;
     }
     const updated: DemoSession = {
@@ -104,6 +110,21 @@ async function resolveAccessToken(): Promise<string | null> {
 
 // Keep the API client authenticated with the active session token when present.
 setAccessTokenProvider(resolveAccessToken);
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== KEY && event.key !== null) return;
+    try {
+      cached = event.newValue ? (JSON.parse(event.newValue) as DemoSession) : null;
+    } catch {
+      cached = null;
+    }
+    listeners.forEach((l) => l());
+    if (!cached && /^\/(app|onboarding)(\/|$)/.test(window.location.pathname)) {
+      window.location.assign("/auth?mode=login");
+    }
+  });
+}
 
 export function getSession(): DemoSession | null {
   return read();

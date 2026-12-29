@@ -144,17 +144,6 @@ function SettingsPage() {
 
       <Section title="Language">
         <div>
-          <Label htmlFor="set-interface">Show the app in</Label>
-          <div className="mt-1.5">
-            <LanguageSelect
-              id="set-interface"
-              value={profile.interfaceLanguage}
-              onChange={(code) => saveProfile.mutate({ interfaceLanguage: code })}
-            />
-          </div>
-          {DEMO_MODE ? <p className="mt-1.5 text-sm text-muted-foreground">In this demo the app itself stays in English.</p> : null}
-        </div>
-        <div>
           <Label htmlFor="set-spoken">I prefer to listen and read in</Label>
           <div className="mt-1.5">
             <LanguageSelect
@@ -163,6 +152,7 @@ function SettingsPage() {
               onChange={(code) => saveProfile.mutate({ preferredSpokenLanguage: code })}
             />
           </div>
+          <p className="mt-1.5 text-sm text-muted-foreground">Menus and buttons are currently in English.</p>
         </div>
         <div>
           <Label htmlFor="set-outgoing">I usually speak in</Label>
@@ -233,18 +223,6 @@ function SettingsPage() {
 
       <Section title="Privacy and consent">
         <div>
-          <Label htmlFor="set-visibility">Who can see my profile details</Label>
-          <Select value={settings.profileVisibility} onValueChange={(v) => set({ profileVisibility: v as UserSettings["profileVisibility"] })}>
-            <SelectTrigger id="set-visibility" className="mt-1.5">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="circle">Everyone in my circles</SelectItem>
-              <SelectItem value="admins">Only circle admins</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div>
           <p className="text-[15px] font-medium text-ink">My family circles</p>
           <ul className="mt-2 space-y-2">
             {circles.map((c) => (
@@ -259,32 +237,25 @@ function SettingsPage() {
           BaatLoop never places automated phone calls or clones a voice. Live calls happen only when you start or accept
           them inside your family circle, and call audio is never listened to or recorded automatically.
         </p>
-        <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <Button variant="outline" onClick={download}>
             <Download aria-hidden="true" />
             Download my data
           </Button>
-          <Button variant="outline" className="text-destructive" onClick={() => setConfirmDelete(true)}>
-            <Trash2 aria-hidden="true" />
-            Delete my account
-          </Button>
+          {DEMO_MODE ? (
+            <Button variant="outline" className="text-destructive" onClick={() => setConfirmDelete(true)}>
+              <Trash2 aria-hidden="true" />
+              Clear demo session
+            </Button>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Self-service account deletion isn't available yet — you can leave any circle from Family Circle or download your data here.
+            </p>
+          )}
         </div>
       </Section>
 
-      <Section title="Notifications">
-        <ToggleRow
-          id="set-notify-messages"
-          label="New messages"
-          checked={settings.notifyNewMessages}
-          onChange={(v) => set({ notifyNewMessages: v })}
-        />
-        <ToggleRow
-          id="set-notify-challenge"
-          label="Challenge reminders"
-          hint="A gentle nudge once a day, at most."
-          checked={settings.notifyChallenge}
-          onChange={(v) => set({ notifyChallenge: v })}
-        />
+      <Section title="Nudges and quiet hours">
         <ToggleRow
           id="set-track-score"
           label="Include my activity in Family Connection Score"
@@ -335,6 +306,7 @@ function SettingsPage() {
         <Button
           variant="outline"
           onClick={() => {
+            queryClient.clear();
             endSession();
             void navigate({ to: "/" });
           }}
@@ -342,9 +314,14 @@ function SettingsPage() {
           <LogOut aria-hidden="true" />
           Sign out
         </Button>
-        <Link to="/" hash="how-it-works" className="flex min-h-11 items-center text-sm font-semibold text-terracotta-dark underline underline-offset-4">
-          About BaatLoop
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link to="/privacy" className="flex min-h-11 items-center text-sm font-semibold text-ink-soft underline underline-offset-4 hover:text-ink">
+            Privacy &amp; Data
+          </Link>
+          <Link to="/" hash="how-it-works" className="flex min-h-11 items-center text-sm font-semibold text-terracotta-dark underline underline-offset-4">
+            About BaatLoop
+          </Link>
+        </div>
       </div>
 
       <ConfirmDialog
