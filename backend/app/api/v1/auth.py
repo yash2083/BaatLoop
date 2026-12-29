@@ -26,7 +26,9 @@ class InstantSignupIn(CamelModel):
 
 def _check_signup_rate_limit(request: Request) -> None:
     fwd = request.headers.get("x-forwarded-for", "")
-    client_ip = fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "unknown")
+    # Use the rightmost forwarded IP appended by the edge proxy instead of a spoofable leftmost value.
+    parts = [p.strip() for p in fwd.split(",") if p.strip()]
+    client_ip = parts[-1] if parts else (request.client.host if request.client else "unknown")
     now = time.monotonic()
     bucket = _signup_hits[client_ip]
     while bucket and (now - bucket[0]) > _SIGNUP_WINDOW_SEC:

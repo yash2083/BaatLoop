@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ForbiddenError, NotFoundError
 from app.models.entities import Conversation, FamilyCircle, FamilyMember, Message
+from app.services.sarvam.client import ai_actor_circle_var
 
 
 async def require_circle_member(db: AsyncSession, circle_id: str, user_id: str) -> FamilyMember:
@@ -19,6 +20,7 @@ async def require_circle_member(db: AsyncSession, circle_id: str, user_id: str) 
     member = result.scalar_one_or_none()
     if member is None:
         raise ForbiddenError("You are not a member of this family circle.")
+    ai_actor_circle_var.set(circle_id)
     return member
 
 

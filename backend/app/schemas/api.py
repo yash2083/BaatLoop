@@ -1,7 +1,16 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from pydantic.alias_generators import to_camel
+
+
+def _clean_no_control(v: str, *, field_label: str, min_len: int = 1) -> str:
+    cleaned = v.strip()
+    if any(ord(ch) < 32 and ch not in ("\n", "\r", "\t") for ch in cleaned):
+        raise ValueError(f"{field_label} contains invalid characters.")
+    if len(cleaned) < min_len:
+        raise ValueError(f"{field_label} must be at least {min_len} characters.")
+    return cleaned
 
 
 class CamelModel(BaseModel):
@@ -46,9 +55,19 @@ class FamilyCircleOut(CamelModel):
 class CircleCreateIn(CamelModel):
     name: str = Field(min_length=2, max_length=120)
 
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, v: str) -> str:
+        return _clean_no_control(v, field_label="Family name", min_len=2)
+
 
 class CircleRenameIn(CamelModel):
     name: str = Field(min_length=2, max_length=120)
+
+    @field_validator("name")
+    @classmethod
+    def check_name(cls, v: str) -> str:
+        return _clean_no_control(v, field_label="Family name", min_len=2)
 
 
 class FamilyMemberCallSettingsOut(CamelModel):
@@ -200,6 +219,11 @@ class ConversationCreateIn(CamelModel):
 class TextMessageCreateIn(CamelModel):
     text: str = Field(min_length=1, max_length=4000)
     attachment_name: str | None = Field(default=None, max_length=255)
+
+    @field_validator("text")
+    @classmethod
+    def check_text(cls, v: str) -> str:
+        return _clean_no_control(v, field_label="Message", min_len=1)
 
 
 class TranslateRequestIn(CamelModel):
@@ -524,6 +548,11 @@ class QuestCreateIn(CamelModel):
     challenge_kind: str = "quest"
     objective_type: str | None = None
 
+    @field_validator("title")
+    @classmethod
+    def check_title(cls, v: str) -> str:
+        return _clean_no_control(v, field_label="Quest title", min_len=2)
+
 
 class QuestGenerateIn(CamelModel):
     quest_type: QuestType = "daily"
@@ -748,6 +777,16 @@ class MemoryCreateIn(CamelModel):
     facts: list[MemoryFactOut] = Field(default_factory=list)
     approve_immediately: bool = True
 
+    @field_validator("title")
+    @classmethod
+    def check_title(cls, v: str) -> str:
+        return _clean_no_control(v, field_label="Title", min_len=2)
+
+    @field_validator("content")
+    @classmethod
+    def check_content(cls, v: str) -> str:
+        return _clean_no_control(v, field_label="Content", min_len=2)
+
 
 class MemoryExtractIn(CamelModel):
     circle_id: str = Field(min_length=1, max_length=128)
@@ -867,6 +906,11 @@ class ChatMessageSendIn(CamelModel):
     language_code: str | None = Field(default=None, max_length=20)
     speak_reply: bool = False
     allow_general_fallback: bool = False
+
+    @field_validator("text")
+    @classmethod
+    def check_text(cls, v: str) -> str:
+        return _clean_no_control(v, field_label="Question", min_len=1)
 
 
 class ChatActionConfirmOut(CamelModel):

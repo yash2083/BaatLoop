@@ -61,10 +61,9 @@ def _can_view_memory(
 ) -> bool:
     if not mem.is_active or mem.approval_status != "approved":
         return False
-    if mem.visibility == "circle":
+    if mem.visibility == "circle" or mem.contributor_id == user_id:
         return True
-    if mem.contributor_id == user_id or is_admin:
-        return True
+    # Strict privacy: circle admins cannot read private or unselected memories.
     if mem.visibility == "selected" and mem.id in permitted_memory_ids:
         return True
     return False
@@ -75,7 +74,7 @@ def _can_view_doc(doc: FamilyDocument, *, user_id: str, is_admin: bool) -> bool:
         return False
     if doc.visibility == "circle":
         return True
-    return doc.uploaded_by == user_id or is_admin
+    return doc.uploaded_by == user_id
 
 
 async def hybrid_search(
@@ -222,7 +221,7 @@ async def _search_postgres(
           AND (
             (CAST(:doc_id AS uuid) IS NOT NULL AND mc.document_id = CAST(:doc_id AS uuid)
               AND fd.parse_status = 'ready'
-              AND (fd.visibility = 'circle' OR fd.uploaded_by = CAST(:uid AS uuid) OR CAST(:is_admin AS boolean)))
+              AND (fd.visibility = 'circle' OR fd.uploaded_by = CAST(:uid AS uuid)))
             OR (
               CAST(:doc_id AS uuid) IS NULL
               AND (
@@ -232,7 +231,6 @@ async def _search_postgres(
                   AND (
                     fm.visibility = 'circle'
                     OR fm.contributor_id = CAST(:uid AS uuid)
-                    OR CAST(:is_admin AS boolean)
                     OR (fm.visibility = 'selected' AND EXISTS (
                       SELECT 1 FROM public.memory_permissions mp
                       WHERE mp.memory_id = fm.id AND mp.user_id = CAST(:uid AS uuid)
@@ -249,7 +247,7 @@ async def _search_postgres(
                   AND CAST(:contrib AS uuid) IS NULL
                   AND mc.document_id IS NOT NULL
                   AND fd.parse_status = 'ready'
-                  AND (fd.visibility = 'circle' OR fd.uploaded_by = CAST(:uid AS uuid) OR CAST(:is_admin AS boolean))
+                  AND (fd.visibility = 'circle' OR fd.uploaded_by = CAST(:uid AS uuid))
                 )
               )
             )
@@ -263,7 +261,6 @@ async def _search_postgres(
     params: dict[str, object] = {
         "cid": circle_id,
         "uid": user_id,
-        "is_admin": is_admin,
         "q": query,
         "doc_id": document_id,
         "cat": category,

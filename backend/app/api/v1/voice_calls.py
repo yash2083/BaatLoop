@@ -49,6 +49,8 @@ from app.services.sarvam.voice_agents import (
 )
 
 router = APIRouter(tags=["voice-calls"])
+_MAX_OTP_ATTEMPTS = 5
+_otp_failures: dict[tuple[str, str], int] = {}
 
 
 def get_voice_agents_service() -> VoiceAgentsService:
@@ -277,8 +279,18 @@ async def verify_caller_phone(
     if expires_at < utcnow():
         raise ValidationAppError("Verification code has expired. Request a new code.")
     if not body.code or not secrets.compare_digest(uvp.verification_code_hash, _hash_code(body.code)):
+        key = (user.id, uvp.verification_code_hash)
+        failures = _otp_failures.get(key, 0) + 1
+        if failures >= _MAX_OTP_ATTEMPTS:
+            _otp_failures.pop(key, None)
+            uvp.verification_code_hash = None
+            uvp.verification_expires_at = None
+            await db.commit()
+            raise ValidationAppError("Too many wrong verification codes. Please request a new code.")
+        _otp_failures[key] = failures
         raise ValidationAppError("Invalid verification code.")
 
+    _otp_failures.pop((user.id, uvp.verification_code_hash), None)
     uvp.verified = True
     uvp.verified_at = utcnow()
     uvp.verification_code_hash = None

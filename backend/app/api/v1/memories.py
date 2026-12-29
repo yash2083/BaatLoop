@@ -8,6 +8,7 @@ from app.core.errors import ForbiddenError, NotFoundError, ValidationAppError
 from app.db.base import utcnow
 from app.db.session import get_db
 from app.models.entities import (
+    FamilyMember,
     FamilyMemory,
     MemoryPermission,
     MemoryRevision,
@@ -64,10 +65,38 @@ def _citation_from_chunk(c: RetrievedChunk) -> MemoryCitationOut:
     )
 
 
+async def _validate_permitted_members(db: AsyncSession, circle_id: str, user_ids: list[str]) -> list[str]:
+    cleaned = [uid.strip() for uid in dict.fromkeys(user_ids) if uid and uid.strip()]
+    if not cleaned:
+        return []
+    active = set(
+        (
+            await db.execute(
+                select(FamilyMember.user_id).where(
+                    FamilyMember.circle_id == circle_id,
+                    FamilyMember.status == "active",
+                    FamilyMember.user_id.in_(cleaned),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    missing = [uid for uid in cleaned if uid not in active]
+    if missing:
+        raise ValidationAppError("Every selected member must be an active member of this family circle.")
+    return cleaned
+
+
 async def _can_read_memory(db: AsyncSession, mem: FamilyMemory, user_id: str, is_admin: bool) -> bool:
-    if mem.visibility == "circle" or mem.contributor_id == user_id or is_admin:
+    if mem.contributor_id == user_id:
         return True
+    # Strict privacy: circle admins CANNOT read private or unselected memories.
+    if mem.visibility == "private":
+        return False
     if mem.visibility == "selected":
+        if mem.approval_status != "approved":
+            return False
         perm = (
             await db.execute(
                 select(MemoryPermission).where(
@@ -77,7 +106,10 @@ async def _can_read_memory(db: AsyncSession, mem: FamilyMemory, user_id: str, is
             )
         ).scalar_one_or_none()
         return perm is not None
-    return False
+    # visibility == "circle"
+    if mem.approval_status in ("pending", "rejected") and not is_admin:
+        return False
+    return True
 
 
 async def _serialize_memory(db: AsyncSession, mem: FamilyMemory, *, include_revisions: bool = False) -> FamilyMemoryOut:
@@ -231,7 +263,8 @@ async def create_memory(
     await db.flush()
 
     if body.visibility == "selected":
-        for uid in dict.fromkeys(body.permitted_user_ids):
+        valid_ids = await _validate_permitted_members(db, body.circle_id, body.permitted_user_ids)
+        for uid in valid_ids:
             if uid != user.id:
                 db.add(MemoryPermission(memory_id=mem.id, user_id=uid, access_level="view"))
 
@@ -364,8 +397,9 @@ async def update_memory(
         raise NotFoundError("Memory not found.")
     member = await require_circle_member(db, mem.circle_id, user.id)
     is_admin = member.role in ("owner", "admin")
-    can_edit = mem.contributor_id == user.id or is_admin
-    if not can_edit:
+    # Strict privacy: admins may NEVER edit or republish a member's private memory.
+    can_edit = mem.contributor_id == user.id or (mem.visibility == "circle" and is_admin)
+    if not can_edit and mem.visibility == "selected":
         perm = (
             await db.execute(
                 select(MemoryPermission).where(
@@ -377,18 +411,26 @@ async def update_memory(
         ).scalar_one_or_none()
         can_edit = perm is not None
     if not can_edit:
-        raise ForbiddenError("Only the contributor, an editor, or a circle admin can update this memory.")
+        raise ForbiddenError("Only the contributor, an editor, or a circle admin (for circle memories) can update this memory.")
 
     prev_title = mem.title
     prev_content = mem.content
     text_changed = False
 
-    if body.title is not None and body.title.strip() != mem.title:
-        mem.title = body.title.strip()
-        text_changed = True
-    if body.content is not None and body.content.strip() != mem.content:
-        mem.content = body.content.strip()
-        text_changed = True
+    if body.title is not None:
+        cleaned_title = body.title.strip()
+        if len(cleaned_title) < 2:
+            raise ValidationAppError("Memory title must be at least 2 characters.")
+        if cleaned_title != mem.title:
+            mem.title = cleaned_title
+            text_changed = True
+    if body.content is not None:
+        cleaned_content = body.content.strip()
+        if len(cleaned_content) < 2:
+            raise ValidationAppError("Memory content must be at least 2 characters.")
+        if cleaned_content != mem.content:
+            mem.content = cleaned_content
+            text_changed = True
     if body.memory_type is not None:
         mem.memory_type = body.memory_type
     if body.category is not None:
@@ -402,8 +444,9 @@ async def update_memory(
         text_changed = True
 
     if body.permitted_user_ids is not None:
+        valid_ids = await _validate_permitted_members(db, mem.circle_id, body.permitted_user_ids)
         await db.execute(delete(MemoryPermission).where(MemoryPermission.memory_id == mem.id))
-        for uid in dict.fromkeys(body.permitted_user_ids):
+        for uid in valid_ids:
             if uid != mem.contributor_id:
                 db.add(MemoryPermission(memory_id=mem.id, user_id=uid, access_level="view"))
 
@@ -444,14 +487,15 @@ async def approve_memory(
     if mem is None or not mem.is_active:
         raise NotFoundError("Memory not found.")
     member = await require_circle_member(db, mem.circle_id, user.id)
-    if mem.contributor_id != user.id and member.role not in ("owner", "admin"):
-        raise ForbiddenError("Only the contributor or a circle admin can approve or reject this memory.")
+    if mem.contributor_id != user.id and not (mem.visibility == "circle" and member.role in ("owner", "admin")):
+        raise ForbiddenError("Only the contributor or a circle admin (for circle memories) can approve or reject this memory.")
 
     if body.visibility is not None:
         mem.visibility = body.visibility
     if body.permitted_user_ids is not None:
+        valid_ids = await _validate_permitted_members(db, mem.circle_id, body.permitted_user_ids)
         await db.execute(delete(MemoryPermission).where(MemoryPermission.memory_id == mem.id))
-        for uid in dict.fromkeys(body.permitted_user_ids):
+        for uid in valid_ids:
             if uid != mem.contributor_id:
                 db.add(MemoryPermission(memory_id=mem.id, user_id=uid, access_level="view"))
 
@@ -482,8 +526,8 @@ async def delete_memory(
     if mem is None:
         raise NotFoundError("Memory not found.")
     member = await require_circle_member(db, mem.circle_id, user.id)
-    if mem.contributor_id != user.id and member.role not in ("owner", "admin"):
-        raise ForbiddenError("Only the contributor or a circle admin can delete this memory.")
+    if mem.contributor_id != user.id and not (mem.visibility == "circle" and member.role in ("owner", "admin")):
+        raise ForbiddenError("Only the contributor or a circle admin (for circle memories) can delete this memory.")
     await purge_memory_chunks(db, mem.id)
     await db.delete(mem)
     await db.commit()

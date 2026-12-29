@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     credit_warning_threshold: float = 1500.0
     credit_reserve_threshold: float = 100.0
     credit_budget: float = 2000.0
+    ai_rate_limit_per_user_per_minute: int = 20
+    ai_rate_limit_per_circle_per_minute: int = 40
 
     # Sarvam Voice Agents (Samvaad) — AI Family Connect (server-side only).
     enable_live_calls: bool = False

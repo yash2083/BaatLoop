@@ -55,15 +55,22 @@ async def test_sarvam_client_retries_429():
 
 
 async def test_model_lab_access_and_provisioned_gating(client):
-    ac, _ = client
-    # Non-admin member cannot access Model Lab.
+    ac, app = client
+    from app.core.auth import AuthUser, get_current_user
+
+    # Neither ordinary member nor ordinary circle owner can access Model Lab.
     circle_id = (await ac.post("/api/v1/circles", headers=auth("owner1"), json={"name": "Lab Circle"})).json()["id"]
     inv = (await ac.post(f"/api/v1/circles/{circle_id}/invites", headers=auth("owner1"))).json()["token"]
     await ac.post(f"/api/v1/invites/{inv}/accept", headers=auth("member1"))
 
     assert (await ac.get("/api/v1/dev/models", headers=auth("member1"))).status_code == 403
+    assert (await ac.get("/api/v1/dev/models", headers=auth("owner1"))).status_code == 403
 
-    models_res = await ac.get("/api/v1/dev/models", headers=auth("owner1"))
+    # Genuine developer user can access Model Lab.
+    app.dependency_overrides[get_current_user] = lambda: AuthUser(
+        id="dev1", email="dev1@local.test", display_name="Dev", is_developer=True
+    )
+    models_res = await ac.get("/api/v1/dev/models", headers=auth("dev1"))
     assert models_res.status_code == 200
     by_id = {m["id"]: m for m in models_res.json()}
     assert by_id["sarvam-105b"]["access"] == "enabled"
@@ -75,15 +82,16 @@ async def test_model_lab_access_and_provisioned_gating(client):
     # Calling a provisioned model while disabled fails honestly.
     blocked = await ac.post(
         "/api/v1/dev/model-evaluations",
-        headers=auth("owner1"),
+        headers=auth("dev1"),
         json={"modelId": "deepseekv4-pro", "testCaseId": "prompt-generation", "input": "Hi"},
     )
     assert blocked.status_code == 403
 
-    # Usage endpoint works for admins.
-    usage = await ac.get("/api/v1/dev/usage", headers=auth("owner1"))
+    # Usage endpoint works for developers.
+    usage = await ac.get("/api/v1/dev/usage", headers=auth("dev1"))
     assert usage.status_code == 200
     assert "estimatedCreditsSpent" in usage.json()
+    app.dependency_overrides.pop(get_current_user, None)
 
     # Incompatible model check directly on ChatModelProvider.
     from app.services.sarvam.chat import ChatModelProvider

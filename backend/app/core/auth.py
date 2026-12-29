@@ -1,17 +1,22 @@
 from dataclasses import dataclass
+from datetime import timedelta, timezone
 from typing import Annotated
 
 import jwt
 from fastapi import Depends, Header
 from jwt import PyJWKClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.errors import UnauthorizedError
+from app.db.base import utcnow
 from app.db.session import get_db
-from app.models.entities import Profile, UserSettings
+from app.models.entities import FamilyMember, Profile, UserSettings
+from app.services.sarvam.client import ai_actor_user_var
 
 _jwks_client_cache: dict[str, PyJWKClient] = {}
+_LAST_ACTIVE_THROTTLE = timedelta(seconds=60)
 
 
 @dataclass(frozen=True)
@@ -113,7 +118,22 @@ async def get_current_user(
         db.add(UserSettings(user_id=user.id))
         await db.commit()
         await db.refresh(existing)
+    else:
+        # Refresh last_active_at on active memberships at most once per minute.
+        cutoff = utcnow() - _LAST_ACTIVE_THROTTLE
+        res = await db.execute(
+            update(FamilyMember)
+            .where(
+                FamilyMember.user_id == existing.id,
+                FamilyMember.status == "active",
+                FamilyMember.last_active_at < cutoff,
+            )
+            .values(last_active_at=utcnow().replace(tzinfo=timezone.utc))
+        )
+        if res.rowcount and res.rowcount > 0:
+            await db.commit()
 
+    ai_actor_user_var.set(existing.id)
     return AuthUser(
         id=existing.id,
         email=user.email,

@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthUser, get_current_user
@@ -138,9 +139,10 @@ async def accept_invite(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> FamilyCircleOut:
-    inv = (
-        await db.execute(select(FamilyInvite).where(FamilyInvite.token_hash == hash_invite_token(token)))
-    ).scalar_one_or_none()
+    stmt = select(FamilyInvite).where(FamilyInvite.token_hash == hash_invite_token(token))
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update()
+    inv = (await db.execute(stmt)).scalar_one_or_none()
     if inv is None or _invite_status(inv) != "active":
         raise ValidationAppError("Invite link is invalid, expired, or revoked.")
 
@@ -157,27 +159,54 @@ async def accept_invite(
         )
     ).scalar_one_or_none()
 
-    if existing is None:
-        db.add(
-            FamilyMember(
-                circle_id=inv.circle_id,
-                user_id=user.id,
-                role="member",
-                status="active",
-                joined_at=utcnow(),
+    if existing is None or existing.status != "active":
+        # Atomically claim one invite slot so simultaneous joins cannot exceed max_uses.
+        claim = await db.execute(
+            update(FamilyInvite)
+            .where(
+                FamilyInvite.id == inv.id,
+                FamilyInvite.revoked_at.is_(None),
+                FamilyInvite.uses_count < FamilyInvite.max_uses,
             )
+            .values(uses_count=FamilyInvite.uses_count + 1)
         )
-        inv.uses_count += 1
-        role = "member"
-    elif existing.status != "active":
-        existing.status = "active"
-        existing.joined_at = utcnow()
-        inv.uses_count += 1
-        role = existing.role
+        if not claim.rowcount:
+            await db.rollback()
+            raise ValidationAppError("Invite link has reached its maximum number of uses.")
+
+        if existing is None:
+            db.add(
+                FamilyMember(
+                    circle_id=inv.circle_id,
+                    user_id=user.id,
+                    role="member",
+                    status="active",
+                    joined_at=utcnow(),
+                )
+            )
+            role = "member"
+        else:
+            # Removed members (including former admins) always rejoin as ordinary members.
+            existing.status = "active"
+            existing.role = "member"
+            existing.joined_at = utcnow()
+            role = "member"
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            settled = (
+                await db.execute(
+                    select(FamilyMember).where(
+                        FamilyMember.circle_id == inv.circle_id,
+                        FamilyMember.user_id == user.id,
+                    )
+                )
+            ).scalar_one_or_none()
+            role = settled.role if settled else "member"
     else:
         role = existing.role
 
-    await db.commit()
     count_res = await db.execute(
         select(func.count(FamilyMember.id)).where(
             FamilyMember.circle_id == circle.id,

@@ -7,6 +7,7 @@ from httpx import ASGITransport, AsyncClient
 from app.core.config import get_settings
 from app.db.session import init_db, reset_engine
 from app.main import create_app
+from app.services.sarvam.client import reset_ai_rate_limits
 
 
 @pytest.fixture
@@ -22,6 +23,7 @@ async def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("ENABLE_PROVISIONED_MODELS", "false")
     monkeypatch.setenv("SIGNING_SECRET", "test-signing-secret")
     get_settings.cache_clear()
+    reset_ai_rate_limits()
     await reset_engine()
     await init_db()
 
@@ -31,6 +33,7 @@ async def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         yield ac, app
 
     await reset_engine()
+    reset_ai_rate_limits()
     get_settings.cache_clear()
     os.environ.pop("DATABASE_URL", None)
 

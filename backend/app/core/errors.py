@@ -1,5 +1,7 @@
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError, DataError, IntegrityError
 
 from app.core.logging import logger, request_id_var
 
@@ -49,6 +51,15 @@ class CreditExhaustedError(ProviderError):
         super().__init__(message=message, status_code=402, code="insufficient_credits", retryable=False)
 
 
+def _is_invalid_id_error(exc: DBAPIError) -> bool:
+    orig = getattr(exc, "orig", None)
+    sqlstate = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
+    if sqlstate == "22P02":
+        return True
+    msg = str(orig or exc).lower()
+    return "invalid input syntax for type uuid" in msg or "invalid uuid" in msg
+
+
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
@@ -63,8 +74,90 @@ def install_error_handlers(app: FastAPI) -> None:
             },
         )
 
+    @app.exception_handler(RequestValidationError)
+    async def handle_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        first = exc.errors()[0] if exc.errors() else None
+        msg = "Please check the information you entered and try again."
+        if first and isinstance(first.get("msg"), str):
+            loc = ".".join(str(p) for p in first.get("loc", []) if p != "body")
+            detail = first["msg"].replace("Value error, ", "")
+            msg = f"{loc}: {detail}" if loc else detail
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "validation_error",
+                    "message": msg[:240],
+                    "requestId": request_id_var.get(),
+                }
+            },
+        )
+
+    @app.exception_handler(DataError)
+    async def handle_data_error(_request: Request, exc: DataError) -> JSONResponse:
+        if _is_invalid_id_error(exc):
+            return JSONResponse(
+                status_code=404,
+                content={
+                    "error": {
+                        "code": "not_found",
+                        "message": "Resource not found.",
+                        "requestId": request_id_var.get(),
+                    }
+                },
+            )
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": {
+                    "code": "validation_error",
+                    "message": "Invalid input value.",
+                    "requestId": request_id_var.get(),
+                }
+            },
+        )
+
+    @app.exception_handler(IntegrityError)
+    async def handle_integrity_error(_request: Request, _exc: IntegrityError) -> JSONResponse:
+        logger.warning("Database integrity conflict", extra={"action": "integrity_error"})
+        return JSONResponse(
+            status_code=409,
+            content={
+                "error": {
+                    "code": "conflict",
+                    "message": "This change conflicted with an existing record. Please refresh and try again.",
+                    "requestId": request_id_var.get(),
+                }
+            },
+        )
+
+    @app.exception_handler(DBAPIError)
+    async def handle_dbapi_error(_request: Request, exc: DBAPIError) -> JSONResponse:
+        if _is_invalid_id_error(exc):
+            return JSONResponse(
+                status_code=404,
+                content={
+                    "error": {
+                        "code": "not_found",
+                        "message": "Resource not found.",
+                        "requestId": request_id_var.get(),
+                    }
+                },
+            )
+        logger.exception("Database error", extra={"action": "dbapi_error"})
+        return JSONResponse(
+            status_code=500,
+            content={
+                "error": {
+                    "code": "internal_error",
+                    "message": "Something went wrong. Please try again.",
+                    "requestId": request_id_var.get(),
+                }
+            },
+        )
+
     @app.exception_handler(Exception)
-    async def handle_unexpected_error(_request: Request, exc: Exception) -> JSONResponse:
+    async def handle_unexpected_error(_request: Request, _exc: Exception) -> JSONResponse:
         logger.exception("Unhandled error", extra={"action": "unhandled_exception"})
         return JSONResponse(
             status_code=500,

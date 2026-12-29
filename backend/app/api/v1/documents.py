@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthUser, get_current_user
 from app.core.config import Settings, get_settings
-from app.core.errors import CreditExhaustedError, ForbiddenError, NotFoundError, ProviderError, ValidationAppError
+from app.core.errors import AppError, CreditExhaustedError, ForbiddenError, NotFoundError, ProviderError, ValidationAppError
 from app.db.session import get_db, get_session_factory
 from app.models.entities import FamilyDocument, FamilyMemory, MemoryChunk, MemorySource, Profile
 from app.schemas.api import (
@@ -44,10 +44,11 @@ def get_doc_extractor() -> MemoryExtractor:
     return MemoryExtractor()
 
 
-def _can_view_doc(doc: FamilyDocument, user_id: str, is_admin: bool) -> bool:
+def _can_view_doc(doc: FamilyDocument, user_id: str, _is_admin: bool = False) -> bool:
     if doc.visibility == "circle":
         return True
-    return doc.uploaded_by == user_id or is_admin
+    # Strict privacy: circle admins cannot view another member's private document.
+    return doc.uploaded_by == user_id
 
 
 def _serialize_doc(doc: FamilyDocument, uploader_name: str) -> FamilyDocumentOut:
@@ -116,7 +117,7 @@ async def _parse_document_job(
                 latency_ms=parsed.latency_ms,
                 estimated_credits=1.0,
             )
-        except (ProviderError, CreditExhaustedError) as exc:
+        except (ProviderError, CreditExhaustedError, AppError) as exc:
             doc.parse_status = "failed"
             doc.extraction_status = "failed"
             await record_job_run(
@@ -405,8 +406,8 @@ async def save_document_fields(
     if doc is None:
         raise NotFoundError("Document not found.")
     member = await require_circle_member(db, doc.circle_id, user.id)
-    if not _can_view_doc(doc, user.id, member.role in ("owner", "admin")):
-        raise ForbiddenError("You do not have permission to edit this document.")
+    if doc.uploaded_by != user.id and not (doc.visibility == "circle" and member.role in ("owner", "admin")):
+        raise ForbiddenError("Only the uploader or a circle admin (for circle documents) can edit this document.")
     doc.extracted_json = fields.model_dump(by_alias=True)
     doc.reviewed = True
     await db.commit()
@@ -424,8 +425,8 @@ async def delete_document(
     if doc is None:
         raise NotFoundError("Document not found.")
     member = await require_circle_member(db, doc.circle_id, user.id)
-    if doc.uploaded_by != user.id and member.role not in ("owner", "admin"):
-        raise ForbiddenError("Only the uploader or a circle admin can delete this document.")
+    if doc.uploaded_by != user.id and not (doc.visibility == "circle" and member.role in ("owner", "admin")):
+        raise ForbiddenError("Only the uploader or a circle admin (for circle documents) can delete this document.")
     await purge_document_chunks(db, doc.id)
     if doc.storage_path:
         await storage_service.delete("family-documents", doc.storage_path)

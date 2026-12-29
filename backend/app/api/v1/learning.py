@@ -9,10 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthUser, get_current_user
 from app.core.config import Settings, get_settings
-from app.core.errors import CreditExhaustedError, NotFoundError, ProviderError, ValidationAppError
+from app.core.errors import CreditExhaustedError, ForbiddenError, NotFoundError, ProviderError, ValidationAppError
 from app.db.base import utcnow
 from app.db.session import get_db
-from app.models.entities import FamilyMemory, MemorySource, Profile, WeeklyLearningActivity
+from app.models.entities import FamilyMember, FamilyMemory, MemorySource, Profile, WeeklyLearningActivity
 from app.schemas.api import CamelModel
 from app.services.access import require_circle_member
 from app.services.connection_score import current_week_key, record_connection_event
@@ -96,6 +96,18 @@ async def generate_weekly_learning(
 ) -> dict[str, object]:
     """Generate a personalized weekly Ask Grandma question grounded in existing approved memories."""
     await require_circle_member(db, body.circle_id, user.id)
+    if body.target_member_id:
+        target_member = (
+            await db.execute(
+                select(FamilyMember).where(
+                    FamilyMember.circle_id == body.circle_id,
+                    FamilyMember.user_id == body.target_member_id,
+                    FamilyMember.status == "active",
+                )
+            )
+        ).scalar_one_or_none()
+        if target_member is None:
+            raise ValidationAppError("Target family member must belong to this circle.")
     memories = (
         await db.execute(
             select(FamilyMemory)
@@ -213,8 +225,12 @@ async def complete_learning(
     if act is None:
         raise NotFoundError("Learning activity not found.")
     await require_circle_member(db, act.circle_id, user.id)
+    if act.status == "completed":
+        raise ForbiddenError("This weekly question has already been completed.")
 
     clean_text = (answer_text or "").strip() or None
+    if not clean_text and audio is None:
+        raise ValidationAppError("Please share a written or voice answer before completing this question.")
     audio_path: str | None = None
     transcript: str | None = None
     if audio is not None:

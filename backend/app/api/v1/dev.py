@@ -6,7 +6,7 @@ from app.core.auth import AuthUser, get_current_user
 from app.core.config import Settings, get_settings
 from app.core.errors import ForbiddenError
 from app.db.session import get_db
-from app.models.entities import AiJobRun, FamilyMember
+from app.models.entities import AiJobRun
 from app.schemas.api import ModelEvalRequestIn, ModelInfoOut, ModelRunResultOut
 from app.services.model_lab.runner import run_model_evaluation
 from app.services.sarvam.models import list_models_for_api
@@ -16,21 +16,10 @@ router = APIRouter(prefix="/dev", tags=["dev"])
 
 async def require_developer_or_admin(
     user: AuthUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    _db: AsyncSession = Depends(get_db),
 ) -> AuthUser:
-    if user.is_developer:
-        return user
-    admin_row = (
-        await db.execute(
-            select(FamilyMember).where(
-                FamilyMember.user_id == user.id,
-                FamilyMember.status == "active",
-                FamilyMember.role.in_(("owner", "admin")),
-            )
-        )
-    ).scalars().first()
-    if admin_row is None:
-        raise ForbiddenError("Developer or circle admin access is required for Model Lab.")
+    if not user.is_developer:
+        raise ForbiddenError("Developer access is required for Model Lab.")
     return user
 
 

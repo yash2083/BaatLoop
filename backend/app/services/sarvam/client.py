@@ -1,5 +1,7 @@
 import asyncio
 import time
+from collections import defaultdict, deque
+from contextvars import ContextVar
 from typing import Any
 
 import httpx
@@ -7,12 +9,59 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
-from app.core.errors import CreditExhaustedError, ProviderError
+from app.core.errors import AppError, CreditExhaustedError, ProviderError
 from app.core.logging import logger
 from app.db.base import utcnow
 from app.models.entities import AiJobRun
 
 _NON_RETRYABLE_STATUSES = {400, 401, 402, 403, 404, 422}
+ai_actor_user_var: ContextVar[str | None] = ContextVar("ai_actor_user_id", default=None)
+ai_actor_circle_var: ContextVar[str | None] = ContextVar("ai_actor_circle_id", default=None)
+_RATE_WINDOW_SEC = 60.0
+_user_ai_hits: dict[str, deque[float]] = defaultdict(deque)
+_circle_ai_hits: dict[str, deque[float]] = defaultdict(deque)
+
+
+def reset_ai_rate_limits() -> None:
+    """Clear rolling AI rate-limit windows (used by automated tests)."""
+    _user_ai_hits.clear()
+    _circle_ai_hits.clear()
+
+
+def _enforce_window(buckets: dict[str, deque[float]], key: str, max_hits: int, message: str) -> None:
+    if max_hits <= 0:
+        return
+    now = time.monotonic()
+    q = buckets[key]
+    while q and (now - q[0]) > _RATE_WINDOW_SEC:
+        q.popleft()
+    if len(q) >= max_hits:
+        raise AppError(429, "rate_limited", message)
+    q.append(now)
+
+
+def check_ai_rate_limit(
+    settings: Settings,
+    *,
+    user_id: str | None = None,
+    circle_id: str | None = None,
+) -> None:
+    eff_user = user_id or ai_actor_user_var.get()
+    eff_circle = circle_id or ai_actor_circle_var.get()
+    if eff_user:
+        _enforce_window(
+            _user_ai_hits,
+            eff_user,
+            settings.ai_rate_limit_per_user_per_minute,
+            "Too many AI requests right now. Please wait a minute and try again.",
+        )
+    if eff_circle:
+        _enforce_window(
+            _circle_ai_hits,
+            eff_circle,
+            settings.ai_rate_limit_per_circle_per_minute,
+            "Your family circle has reached its AI rate limit for this minute. Please wait briefly.",
+        )
 
 
 class SarvamClient:
@@ -134,8 +183,15 @@ class SarvamClient:
         raise ProviderError(f"Language provider request failed: {last_exc}")
 
 
-async def check_credit_reserve(db: AsyncSession, settings: Settings | None = None) -> None:
+async def check_credit_reserve(
+    db: AsyncSession,
+    settings: Settings | None = None,
+    *,
+    user_id: str | None = None,
+    circle_id: str | None = None,
+) -> None:
     cfg = settings or get_settings()
+    check_ai_rate_limit(cfg, user_id=user_id, circle_id=circle_id)
     result = await db.execute(select(func.coalesce(func.sum(AiJobRun.estimated_credits), 0.0)))
     spent = float(result.scalar_one() or 0.0)
     remaining = cfg.credit_budget - spent

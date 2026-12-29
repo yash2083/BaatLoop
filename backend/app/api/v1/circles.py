@@ -16,6 +16,7 @@ from app.models.entities import (
     Conversation,
     DailyPrompt,
     FamilyCircle,
+    FamilyInvite,
     FamilyMember,
     FamilyMemberCallSettings,
     Message,
@@ -217,7 +218,7 @@ async def update_member_role(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    await require_circle_admin(db, circle_id, user.id)
+    actor = await require_circle_admin(db, circle_id, user.id)
     res = await db.execute(
         select(FamilyMember).where(
             FamilyMember.circle_id == circle_id,
@@ -228,8 +229,25 @@ async def update_member_role(
     target = res.scalar_one_or_none()
     if target is None:
         raise NotFoundError("Member not found.")
+    if body.role == "owner" and actor.role != "owner":
+        raise ForbiddenError("Only a circle owner can grant the owner role.")
+    if target.role == "owner" and actor.role != "owner":
+        raise ForbiddenError("Only a circle owner can change an owner's role.")
     if target.role == "owner" and body.role != "owner":
-        raise ForbiddenError("Cannot demote the circle owner.")
+        owner_count = int(
+            (
+                await db.execute(
+                    select(func.count(FamilyMember.id)).where(
+                        FamilyMember.circle_id == circle_id,
+                        FamilyMember.status == "active",
+                        FamilyMember.role == "owner",
+                    )
+                )
+            ).scalar_one()
+            or 0
+        )
+        if owner_count <= 1:
+            raise ForbiddenError("Cannot demote the last circle owner.")
     target.role = body.role
     await db.commit()
     return Response(status_code=204)
@@ -271,7 +289,7 @@ async def remove_member(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    await require_circle_admin(db, circle_id, user.id)
+    actor = await require_circle_member(db, circle_id, user.id)
     res = await db.execute(
         select(FamilyMember).where(
             FamilyMember.circle_id == circle_id,
@@ -282,9 +300,42 @@ async def remove_member(
     target = res.scalar_one_or_none()
     if target is None:
         raise NotFoundError("Member not found.")
+    is_self_leave = target.user_id == user.id
+    if not is_self_leave and actor.role not in ("owner", "admin"):
+        raise ForbiddenError("Only circle admins can remove another member.")
     if target.role == "owner":
-        raise ForbiddenError("The circle owner cannot be removed.")
+        if not is_self_leave and actor.role != "owner":
+            raise ForbiddenError("Only a circle owner can remove another owner.")
+        owner_count = int(
+            (
+                await db.execute(
+                    select(func.count(FamilyMember.id)).where(
+                        FamilyMember.circle_id == circle_id,
+                        FamilyMember.status == "active",
+                        FamilyMember.role == "owner",
+                    )
+                )
+            ).scalar_one()
+            or 0
+        )
+        if owner_count <= 1:
+            raise ForbiddenError("The last circle owner cannot leave or be removed.")
     target.status = "removed"
+    if target.role == "admin":
+        target.role = "member"
+    # Revoke active invites created by the removed/departed member.
+    invites = (
+        await db.execute(
+            select(FamilyInvite).where(
+                FamilyInvite.circle_id == circle_id,
+                FamilyInvite.created_by == target.user_id,
+                FamilyInvite.revoked_at.is_(None),
+            )
+        )
+    ).scalars().all()
+    now = utcnow()
+    for inv in invites:
+        inv.revoked_at = now
     await db.commit()
     return Response(status_code=204)
 
