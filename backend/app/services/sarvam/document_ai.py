@@ -1,5 +1,8 @@
 import asyncio
+import io
 import json
+import xml.etree.ElementTree as ET
+import zipfile
 from dataclasses import dataclass
 
 from app.core.config import Settings, get_settings
@@ -127,6 +130,38 @@ class DocumentAIService:
                 latency_ms=0,
                 pages=[ParsedPage(page_number=1, text=parsed_text)] if parsed_text else [],
             )
+
+        # Extract text directly from .docx archives using stdlib zipfile + XML parser.
+        if (
+            content_type == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            or filename.lower().endswith(".docx")
+        ):
+            try:
+                with zipfile.ZipFile(io.BytesIO(file_bytes)) as zf:
+                    xml_bytes = zf.read("word/document.xml")
+                root = ET.fromstring(xml_bytes)
+                ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+                paras: list[str] = []
+                for p in root.findall(".//w:p", ns):
+                    text = "".join(t.text or "" for t in p.findall(".//w:t", ns)).strip()
+                    if text:
+                        paras.append(text)
+                parsed_text = "\n\n".join(paras).strip()
+            except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
+                raise ProviderError("Could not read this Word document (.docx). Try exporting it as PDF or TXT.", retryable=False) from exc
+            if not parsed_text:
+                raise ProviderError("This Word document does not contain readable text.", retryable=False)
+            extracted = await self.extract_fields(parsed_text)
+            return DocumentParseResult(
+                parsed_text=parsed_text,
+                extracted=extracted,
+                model_id="docx-parser",
+                latency_ms=0,
+                pages=[ParsedPage(page_number=1, text=parsed_text)],
+            )
+
+        if content_type == "application/msword" or filename.lower().endswith(".doc"):
+            raise ProviderError("Legacy .doc files are not supported yet. Please save as .docx or PDF.", retryable=False)
 
         base = self.settings.sarvam_base_url.rstrip("/")
         submit_url = f"{base}/doc-ai/v1/job/parse"

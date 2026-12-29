@@ -2,7 +2,8 @@ import json
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthUser, get_current_user
@@ -11,6 +12,8 @@ from app.core.errors import CreditExhaustedError, NotFoundError, ProviderError, 
 from app.db.base import utcnow
 from app.db.session import get_db
 from app.models.entities import (
+    CallParticipant,
+    CallRoom,
     Conversation,
     ConversationMember,
     FamilyMember,
@@ -221,7 +224,10 @@ async def create_custom_quest(
             parsed_due = date.fromisoformat(body.due_date)
         except ValueError as exc:
             raise ValidationAppError("dueDate must be YYYY-MM-DD.") from exc
-    points_reward = body.points_reward if body.points_reward is not None else {"easy": 15, "medium": 25, "deep": 40}.get(body.difficulty, 15)
+        if parsed_due < date.today():
+            raise ValidationAppError("Due date cannot be in the past.")
+    # Always derive points server-side from difficulty to prevent point farming.
+    points_reward = {"easy": 15, "medium": 25, "deep": 40}.get(body.difficulty, 15)
     q = FamilyQuest(
         circle_id=circle_id,
         title=body.title.strip(),
@@ -433,6 +439,22 @@ async def join_quest(
     if q is None:
         raise NotFoundError("Quest not found.")
     await require_circle_member(db, q.circle_id, user.id)
+    # Deduplicate repeated "Start conversation" clicks for the same quest.
+    existing_conv = (
+        await db.execute(
+            select(Conversation).where(Conversation.circle_id == q.circle_id, Conversation.linked_quest_id == q.id)
+        )
+    ).scalars().first()
+    if existing_conv is not None:
+        return ConversationOut(
+            id=existing_conv.id,
+            circle_id=existing_conv.circle_id,
+            title=existing_conv.title,
+            conversation_type=existing_conv.conversation_type,
+            status=existing_conv.status,
+            linked_quest_id=existing_conv.linked_quest_id,
+            member_ids=[user.id],
+        )
     existing = (
         await db.execute(
             select(QuestParticipant).where(QuestParticipant.quest_id == q.id, QuestParticipant.user_id == user.id)
@@ -440,7 +462,10 @@ async def join_quest(
     ).scalar_one_or_none()
     if existing is None:
         db.add(QuestParticipant(quest_id=q.id, user_id=user.id, participation_status="joined"))
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
     return await _serialize_quest(db, q, user.id)
 
 
@@ -459,10 +484,53 @@ async def submit_quest_response(
     if q is None:
         raise NotFoundError("Quest not found.")
     await require_circle_member(db, q.circle_id, user.id)
+    # Deduplicate repeated "Start conversation" clicks for the same quest.
+    existing_conv = (
+        await db.execute(
+            select(Conversation).where(Conversation.circle_id == q.circle_id, Conversation.linked_quest_id == q.id)
+        )
+    ).scalars().first()
+    if existing_conv is not None:
+        return ConversationOut(
+            id=existing_conv.id,
+            circle_id=existing_conv.circle_id,
+            title=existing_conv.title,
+            conversation_type=existing_conv.conversation_type,
+            status=existing_conv.status,
+            linked_quest_id=existing_conv.linked_quest_id,
+            member_ids=[user.id],
+        )
+
+    if q.due_date is not None and q.due_date < date.today():
+        raise ValidationAppError("This quest has passed its due date.")
 
     clean_text = (text_response or "").strip() or None
     if audio is None and not clean_text:
         raise ValidationAppError("Write a short response or upload a voice recording.")
+    if audio is None and clean_text and len(clean_text) < 3:
+        raise ValidationAppError("Please share at least a short phrase (3+ characters) or a voice note.")
+    if audio is None and q.objective_type in ("call", "group_call"):
+        ended_ids = list(
+            (
+                await db.execute(
+                    select(CallRoom.id).where(CallRoom.circle_id == q.circle_id, CallRoom.status == "ended")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        real_call = False
+        if ended_ids:
+            counts = (
+                await db.execute(
+                    select(CallParticipant.room_id, func.count(CallParticipant.id))
+                    .where(CallParticipant.room_id.in_(ended_ids), CallParticipant.joined_at.is_not(None))
+                    .group_by(CallParticipant.room_id)
+                )
+            ).all()
+            real_call = any(int(c) >= 2 for _, c in counts)
+        if not real_call:
+            raise ValidationAppError("Complete a real family call with at least one relative in Connect first to finish this call challenge.")
 
     prof = await db.get(Profile, user.id)
     lang = prof.preferred_spoken_language if prof else "en-IN"
@@ -571,8 +639,26 @@ async def submit_quest_response(
             verification="verified" if audio_path else "self_reported",
         )
 
-    q.status = "completed" if q.quest_type == "individual" else q.status
-    await db.commit()
+    if q.quest_type == "individual":
+        q.status = "completed"
+    elif q.quest_type == "group":
+        done_count = int(
+            (
+                await db.execute(
+                    select(func.count(QuestParticipant.id)).where(
+                        QuestParticipant.quest_id == q.id,
+                        QuestParticipant.completion_status == "completed",
+                    )
+                )
+            ).scalar_one()
+            or 0
+        )
+        if done_count >= 2:
+            q.status = "completed"
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
     return await _serialize_quest(db, q, user.id)
 
 
@@ -587,6 +673,22 @@ async def start_conversation_from_quest(
     if q is None:
         raise NotFoundError("Quest not found.")
     await require_circle_member(db, q.circle_id, user.id)
+    # Deduplicate repeated "Start conversation" clicks for the same quest.
+    existing_conv = (
+        await db.execute(
+            select(Conversation).where(Conversation.circle_id == q.circle_id, Conversation.linked_quest_id == q.id)
+        )
+    ).scalars().first()
+    if existing_conv is not None:
+        return ConversationOut(
+            id=existing_conv.id,
+            circle_id=existing_conv.circle_id,
+            title=existing_conv.title,
+            conversation_type=existing_conv.conversation_type,
+            status=existing_conv.status,
+            linked_quest_id=existing_conv.linked_quest_id,
+            member_ids=[user.id],
+        )
 
     conv = Conversation(
         circle_id=q.circle_id,

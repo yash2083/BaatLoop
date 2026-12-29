@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthUser, get_current_user
 from app.core.config import Settings, get_settings
-from app.core.errors import CreditExhaustedError, ForbiddenError, NotFoundError, ProviderError, ValidationAppError
+from app.core.errors import AppError, CreditExhaustedError, ForbiddenError, NotFoundError, ProviderError, ValidationAppError
 from app.db.base import new_id, utcnow
 from app.db.session import get_db
 from app.models.entities import (
@@ -695,6 +695,30 @@ async def voice_query(
     return await _serialize_message(assistant)
 
 
+async def _ensure_action_pending(
+    db: AsyncSession,
+    *,
+    message_id: str | None,
+    action_id: str | None,
+    user_id: str,
+) -> None:
+    if not message_id or not action_id:
+        return
+    msg = await db.get(ChatMessage, message_id)
+    if msg is None:
+        return
+    sess = await db.get(ChatSession, msg.session_id)
+    if sess is None or sess.user_id != user_id:
+        raise ForbiddenError("You do not have access to this action preview.")
+    actions = (msg.response_metadata or {}).get("suggestedActions") or []
+    for raw in actions:
+        if isinstance(raw, dict) and raw.get("actionId") == action_id:
+            st = str(raw.get("status") or "pending")
+            if st != "pending":
+                raise AppError(409, "action_already_resolved", f"This action has already been {st}.")
+            return
+
+
 @router.post("/actions/confirm", response_model=ChatActionConfirmOut, status_code=201)
 async def confirm_chat_action(
     body: ChatActionConfirmIn,
@@ -705,17 +729,32 @@ async def confirm_chat_action(
 ) -> ChatActionConfirmOut:
     """Execute a user-approved action preview drafted by Ask BaatLoop."""
     await require_circle_member(db, body.circle_id, user.id)
+    await _ensure_action_pending(db, message_id=body.message_id, action_id=body.action_id, user_id=user.id)
     p = body.payload
+    _QUEST_CATS = {"childhood_stories", "family_traditions", "daily_connection", "generational_learning", "family_trivia", "creativity_activities"}
+    _MEM_CATS = {"recipe", "tradition", "story", "event", "person", "fact", "document", "other"}
+    _MEM_TYPES = {"episodic", "semantic", "procedural"}
+    _TG_CATS = {
+        "childhood_memories", "love_relationships", "career_ambitions", "happiness_and_life",
+        "family_traditions", "technology_society", "parenting_education", "festivals_celebrations",
+        "life_lessons", "dreams_aspirations", "custom",
+    }
 
     if body.action_type == "create_family_quest":
         diff = str(p.get("difficulty") or "easy")
+        if diff not in ("easy", "medium", "deep"):
+            diff = "easy"
         points = {"easy": 15, "medium": 25, "deep": 40}.get(diff, 15)
         qtype = str(p.get("questType") or "group")
+        if qtype not in ("daily", "weekly", "group", "individual"):
+            qtype = "group"
+        raw_cat = str(p.get("category") or "family_traditions")
+        q_cat = raw_cat if raw_cat in _QUEST_CATS else "family_traditions"
         q = FamilyQuest(
             circle_id=body.circle_id,
             title=str(p.get("title") or "Family Memory Quest")[:180],
             description=str(p.get("description") or "")[:600],
-            category=str(p.get("category") or "family_traditions"),
+            category=q_cat,
             instructions=[str(x) for x in (p.get("instructions") or []) if str(x).strip()][:5]
             or ["Share a short voice note or text reply."],
             difficulty=diff,
@@ -752,13 +791,19 @@ async def confirm_chat_action(
         content = str(p.get("content") or "")[:2000]
         if not content.strip():
             raise ValidationAppError("Memory content is required.")
+        raw_vis = str(p.get("visibility") or "circle")
+        vis = raw_vis if raw_vis in ("private", "selected", "circle") else "circle"
+        raw_mtype = str(p.get("memoryType") or "semantic")
+        mtype = raw_mtype if raw_mtype in _MEM_TYPES else "semantic"
+        raw_mcat = str(p.get("category") or "story")
+        mcat = raw_mcat if raw_mcat in _MEM_CATS else "other"
         src = MemorySource(
             circle_id=body.circle_id,
             source_type="manual",
             contributor_id=user.id,
             title=title,
             original_text=content,
-            visibility=str(p.get("visibility") or "circle"),
+            visibility=vis,
             processing_status="ready",
         )
         db.add(src)
@@ -768,10 +813,10 @@ async def confirm_chat_action(
             source_id=src.id,
             title=title,
             content=content,
-            memory_type=str(p.get("memoryType") or "semantic"),
-            category=str(p.get("category") or "story"),
+            memory_type=mtype,
+            category=mcat,
             contributor_id=user.id,
-            visibility=str(p.get("visibility") or "circle"),
+            visibility=vis,
             approval_status="approved",
             confidence=0.95,
         )
@@ -799,10 +844,12 @@ async def confirm_chat_action(
         question = str(p.get("question") or "").strip()[:300]
         if len(question) < 4:
             raise ValidationAppError("A question of at least 4 characters is required.")
+        raw_tg_cat = str(p.get("category") or "custom")
+        tg_cat = raw_tg_cat if raw_tg_cat in _TG_CATS else "custom"
         act = ThreeGenerationsActivity(
             circle_id=body.circle_id,
             question=question,
-            category=str(p.get("category") or "custom"),
+            category=tg_cat,
             allow_partial_comparison=True,
             created_by=user.id,
         )
@@ -847,6 +894,7 @@ async def dismiss_chat_action(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
+    await _ensure_action_pending(db, message_id=body.message_id, action_id=body.action_id, user_id=user.id)
     await _mark_action_status(
         db,
         message_id=body.message_id,

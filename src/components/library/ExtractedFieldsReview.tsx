@@ -59,7 +59,18 @@ export function ExtractedFieldsReview({ document, onDone }: { document: FamilyDo
         </h3>
         <p className="mt-1.5 rounded-xl border border-border bg-surface-warm p-3.5 text-sm text-ink">
           {document.name}
-          <span className="block text-muted-foreground">A preview appears here once the backend is connected.</span>
+          {document.downloadUrl ? (
+            <a
+              href={document.downloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 block font-medium text-terracotta-dark underline underline-offset-2"
+            >
+              Open original document
+            </a>
+          ) : (
+            <span className="block text-muted-foreground">Original file preview isn't available for this item yet.</span>
+          )}
         </p>
       </section>
 
@@ -82,8 +93,8 @@ export function ExtractedFieldsReview({ document, onDone }: { document: FamilyDo
           </h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">{field("eventName", "Event name")}</div>
-            {field("date", "Date", "date")}
-            {field("time", "Time", "time")}
+            {field("date", "Date")}
+            {field("time", "Time")}
             <div className="sm:col-span-2">{field("location", "Location")}</div>
           </div>
         </section>

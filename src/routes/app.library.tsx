@@ -11,7 +11,7 @@ import { MediaLibraryCard } from "@/components/library/MediaLibraryCard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getSession } from "@/features/session/session";
 import { useActiveCircle } from "@/hooks/use-circle";
 import { friendlyError } from "@/lib/api/client";
@@ -64,7 +64,12 @@ function LibraryPage() {
       await queryClient.invalidateQueries({ queryKey: ["documents"] });
       toast.success("Document added", { description: "We're reading it now." });
     },
-    onError: (error) => toast.error("Upload didn't finish", { description: friendlyError(error) }),
+    onError: (error) => {
+      const msg = friendlyError(error);
+      toast.error("Upload didn't finish", {
+        description: `${msg} Supported: PDF, DOCX, TXT, PNG, JPG, or TIFF (up to 15 MB).`,
+      });
+    },
   });
 
   const needle = q.trim().toLowerCase();
@@ -111,60 +116,62 @@ function LibraryPage() {
             ))}
           </TabsList>
         </div>
-      </Tabs>
 
-      {tab === "document" ? (
-        <section className="mt-4 flex flex-col gap-3 rounded-2xl border-2 border-dashed border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-ink">Add a document</h2>
-            <p className="text-muted-foreground">A photo or PDF of an invitation, recipe or letter.</p>
+        <TabsContent value={tab} className="mt-0 space-y-4">
+          {tab === "document" ? (
+            <section className="mt-4 flex flex-col gap-3 rounded-2xl border-2 border-dashed border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-ink">Add a document</h2>
+                <p className="text-muted-foreground">A photo, PDF, DOCX, or text file of an invitation, recipe or letter (max 15 MB).</p>
+              </div>
+              <Button disabled={upload.isPending} onClick={() => fileRef.current?.click()}>
+                {upload.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                {upload.isPending ? "Uploading…" : "Choose a file"}
+              </Button>
+            </section>
+          ) : null}
+
+          {inTab.length > 0 ? (
+            <div className="relative mt-4">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-meta" aria-hidden="true" />
+              <Input
+                type="search"
+                aria-label="Search the library"
+                placeholder="Search the library"
+                className="pl-11"
+                value={q}
+                onChange={(e) => setSearch({ q: e.target.value })}
+              />
+            </div>
+          ) : null}
+
+          <div className="mt-4">
+            {inTab.length === 0 ? (
+              <EmptyState
+                icon={BookOpen}
+                title={
+                  tab === "document"
+                    ? "Keep useful family details in one place. Start with an invitation, recipe or letter."
+                    : tab === "media"
+                      ? "Voice and video keepsakes aren't available yet."
+                      : "No saved moments yet."
+                }
+                {...(tab === "moment" ? { description: "Messages you choose to keep will appear here." } : {})}
+              />
+            ) : shown.length === 0 ? (
+              <p className="rounded-xl bg-surface-warm p-4 text-ink">Nothing matches “{q}”.</p>
+            ) : (
+              <ul className="grid gap-3 md:grid-cols-2">
+                {shown.map((d) => (
+                  <li key={d.id}>
+                    <MediaLibraryCard document={d} onOpen={() => setOpenId(d.id)} />
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <Button disabled={upload.isPending} onClick={() => fileRef.current?.click()}>
-            {upload.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
-            {upload.isPending ? "Uploading…" : "Choose a file"}
-          </Button>
-        </section>
-      ) : null}
-
-      {inTab.length > 0 ? (
-        <div className="relative mt-4">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-meta" aria-hidden="true" />
-          <Input
-            type="search"
-            aria-label="Search the library"
-            placeholder="Search the library"
-            className="pl-11"
-            value={q}
-            onChange={(e) => setSearch({ q: e.target.value })}
-          />
-        </div>
-      ) : null}
-
-      <div className="mt-4">
-        {inTab.length === 0 ? (
-          <EmptyState
-            icon={BookOpen}
-            title={
-              tab === "document"
-                ? "Keep useful family details in one place. Start with an invitation, recipe or letter."
-                : tab === "media"
-                  ? "Voice and video keepsakes aren't available yet."
-                  : "No saved moments yet."
-            }
-            {...(tab === "moment" ? { description: "Messages you choose to keep will appear here." } : {})}
-          />
-        ) : shown.length === 0 ? (
-          <p className="rounded-xl bg-surface-warm p-4 text-ink">Nothing matches “{q}”.</p>
-        ) : (
-          <ul className="grid gap-3 md:grid-cols-2">
-            {shown.map((d) => (
-              <li key={d.id}>
-                <MediaLibraryCard document={d} onOpen={() => setOpenId(d.id)} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={open !== null} onOpenChange={(o) => !o && setOpenId(null)}>
         <DialogContent>

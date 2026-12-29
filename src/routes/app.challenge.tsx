@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ChallengeProgress } from "@/components/challenge/ChallengeProgress";
 import { ChallengeTimeline } from "@/components/challenge/ChallengeTimeline";
 import { FamilyAvatarGroup } from "@/components/family/FamilyAvatar";
+import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { RouteError, RoutePending } from "@/components/feedback/RouteStates";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -40,6 +41,8 @@ function ChallengePage() {
   const { data: challenge } = useSuspenseQuery(challengeQuery(circleId));
   const { data: conversations } = useSuspenseQuery(conversationsQuery(circleId));
   const [linked, setLinked] = useState(NONE);
+  const [confirmPause, setConfirmPause] = useState(false);
+  const [confirmRestart, setConfirmRestart] = useState(false);
   const today = challenge.days.find((d) => d.status === "today");
   const done = challenge.days.filter((d) => d.status === "completed").length;
 
@@ -75,7 +78,13 @@ function ChallengePage() {
               size="sm"
               className="h-11 text-ink"
               disabled={busy}
-              onClick={() => change.mutate(() => service.setChallengePaused(id, challenge.status === "active"))}
+              onClick={() => {
+                if (challenge.status === "active") {
+                  setConfirmPause(true);
+                } else {
+                  change.mutate(() => service.setChallengePaused(id, false));
+                }
+              }}
             >
               {challenge.status === "paused" ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
               {challenge.status === "paused" ? "Resume" : "Pause for now"}
@@ -102,7 +111,7 @@ function ChallengePage() {
             That's the week
           </h2>
           <p className="mt-1 text-ink">Thank you for making time for each other. Start again whenever you like.</p>
-          <Button className="mt-4" disabled={busy} onClick={() => change.mutate(() => service.restartChallenge(id))}>
+          <Button className="mt-4" disabled={busy} onClick={() => setConfirmRestart(true)}>
             <RotateCcw aria-hidden="true" />
             Start a new week
           </Button>
@@ -197,6 +206,23 @@ function ChallengePage() {
         </h2>
         <ChallengeTimeline days={challenge.days} />
       </section>
+
+      <ConfirmDialog
+        open={confirmPause}
+        onOpenChange={setConfirmPause}
+        title="Pause the challenge for your circle?"
+        description="Pausing pauses this 7-day challenge for everyone in your family circle until someone resumes it. Everyone's progress is kept."
+        confirmLabel="Pause challenge"
+        onConfirm={() => change.mutate(() => service.setChallengePaused(id, true))}
+      />
+      <ConfirmDialog
+        open={confirmRestart}
+        onOpenChange={setConfirmRestart}
+        title="Start a new week for yourself?"
+        description="This resets only your own completed days so you can replay the week. Other family members' progress stays saved."
+        confirmLabel="Start new week"
+        onConfirm={() => change.mutate(() => service.restartChallenge(id))}
+      />
     </div>
   );
 }

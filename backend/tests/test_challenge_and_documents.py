@@ -39,7 +39,8 @@ async def test_challenge_lifecycle(client):
 
     restarted = (await ac.post("/api/v1/challenge", headers=auth("asha"), json={"enrolmentId": enrolment_id})).json()
     assert restarted["status"] == "active"
-    assert restarted["enrolmentId"] != enrolment_id
+    assert restarted["enrolmentId"] == enrolment_id
+    assert restarted["days"][0]["status"] == "today"
 
 
 async def test_document_upload_parse_review_delete(client):

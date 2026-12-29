@@ -1,15 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Compass, Headphones, Loader2, MessageCircle, Mic, Plus, Sparkles, Square, Users } from "lucide-react";
+import { Compass, Headphones, Loader2, MessageCircle, Mic, Plus, Sparkles, Square, Trash2, Users } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AudioPlayer } from "@/components/conversation/AudioPlayer";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
+import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { RouteError, RoutePending } from "@/components/feedback/RouteStates";
 import { StatusBadge } from "@/components/feedback/StatusBadge";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,7 +22,7 @@ import { languageName } from "@/lib/languages";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { service } from "@/services";
-import { threeGenActivitiesQuery, threeGenActivityQuery } from "@/services/queries";
+import { membersQuery, threeGenActivitiesQuery, threeGenActivityQuery } from "@/services/queries";
 import type { ThreeGenCategory } from "@/types";
 
 export const Route = createFileRoute("/app/three-generations")({
@@ -57,10 +59,13 @@ function ThreeGenerationsPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const list = useQuery(threeGenActivitiesQuery(circleId));
+  const membersQ = useQuery({ ...membersQuery(circleId), enabled: Boolean(circleId) });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [cat, setCat] = useState<ThreeGenCategory>("festivals_celebrations");
   const [question, setQuestion] = useState(CATEGORY_PRESETS.festivals_celebrations.sample);
+  const [participantIds, setParticipantIds] = useState<string[]>([]);
+  const [confirmDiscardBlob, setConfirmDiscardBlob] = useState(false);
 
   const [answerText, setAnswerText] = useState("");
   const [recording, setRecording] = useState(false);
@@ -86,11 +91,13 @@ function ThreeGenerationsPage() {
         question: question.trim(),
         category: cat,
         allowPartialComparison: true,
+        ...(participantIds.length > 0 ? { participantUserIds: participantIds } : {}),
       }),
     onSuccess: async (act) => {
       await refresh(act.id);
       setActiveId(act.id);
       setCreateOpen(false);
+      setParticipantIds([]);
       toast.success("Three Generations activity started");
     },
     onError: (err) => toast.error("Could not start activity", { description: friendlyError(err) }),
@@ -272,6 +279,12 @@ function ThreeGenerationsPage() {
                     {recording ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
                     {recording ? "Stop recording" : recordedBlob ? `Re-record (${recordedSec}s)` : "Record voice"}
                   </Button>
+                  {recordedBlob ? (
+                    <Button type="button" variant="ghost" onClick={() => setConfirmDiscardBlob(true)}>
+                      <Trash2 aria-hidden="true" />
+                      Discard recording
+                    </Button>
+                  ) : null}
                   <Button type="submit" disabled={submitAnswer.isPending || (!answerText.trim() && !recordedBlob)}>
                     {submitAnswer.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
                     Submit answer
@@ -410,7 +423,12 @@ function ThreeGenerationsPage() {
                 ) : null}
 
                 <div className="flex flex-wrap gap-2 pt-2">
-                  <Button variant="outline" size="sm" disabled={nextQuest.isPending} onClick={() => nextQuest.mutate()}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={nextQuest.isPending || activity.responses.length === 0}
+                    onClick={() => nextQuest.mutate()}
+                  >
                     <Compass aria-hidden="true" />
                     Generate next Family Quest
                   </Button>
@@ -471,6 +489,24 @@ function ThreeGenerationsPage() {
                 placeholder="e.g. What does a perfect Sunday look like?"
               />
             </div>
+            {(membersQ.data ?? []).length > 1 ? (
+              <div className="space-y-2 rounded-lg bg-surface-warm p-3">
+                <p className="text-xs font-semibold text-ink">Participants (optional — leave unchecked for everyone)</p>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {(membersQ.data ?? []).map((m) => (
+                    <label key={m.id} className="flex items-center gap-2 text-sm text-ink">
+                      <Checkbox
+                        checked={participantIds.includes(m.id)}
+                        onCheckedChange={(c) =>
+                          setParticipantIds((prev) => (c ? Array.from(new Set([...prev, m.id])) : prev.filter((x) => x !== m.id)))
+                        }
+                      />
+                      <span className="truncate">{m.displayName}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             <DialogFooter>
               <Button type="submit" disabled={question.trim().length < 4 || create.isPending}>
                 {create.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
@@ -480,6 +516,18 @@ function ThreeGenerationsPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmDiscardBlob}
+        onOpenChange={setConfirmDiscardBlob}
+        title="Discard this recording?"
+        description="Your recorded audio clip hasn't been submitted yet."
+        confirmLabel="Discard"
+        onConfirm={() => {
+          setRecordedBlob(null);
+          setRecordedSec(0);
+        }}
+      />
     </div>
   );
 }

@@ -201,6 +201,7 @@ export interface FamilyDocument {
   extractionStatus?: string;
   pageCount?: number | null;
   summary?: string | null;
+  downloadUrl?: string | null;
 }
 
 export interface UserSettings {

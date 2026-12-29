@@ -15,14 +15,16 @@ import {
   Users,
   XCircle,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AudioPlayer } from "@/components/conversation/AudioPlayer";
+import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { RouteError, RoutePending } from "@/components/feedback/RouteStates";
 import { StatusBadge } from "@/components/feedback/StatusBadge";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,10 +36,19 @@ import { languageName } from "@/lib/languages";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { service } from "@/services";
-import { memoriesQuery } from "@/services/queries";
+import { membersQuery, memoriesQuery, profileQuery } from "@/services/queries";
 import type { FamilyMemory, MemoryCategory, MemoryCitation, MemoryType, MemoryVisibility } from "@/types";
 
+interface MemoriesSearch {
+  memoryId?: string;
+}
+
 export const Route = createFileRoute("/app/memories")({
+  validateSearch: (search: Record<string, unknown>): MemoriesSearch => {
+    const out: MemoriesSearch = {};
+    if (typeof search["memoryId"] === "string" && search["memoryId"]) out.memoryId = search["memoryId"];
+    return out;
+  },
   head: () => ({ meta: pageMeta("Family Memories", "Search, review, approve, and protect your family's shared knowledge.") }),
   component: MemoriesPage,
   pendingComponent: RoutePending,
@@ -68,6 +79,7 @@ const MEMORY_TYPE_LABELS: Record<MemoryType, string> = {
 };
 
 function MemoriesPage() {
+  const { memoryId: initialMemoryId } = Route.useSearch();
   const { circleId } = useActiveCircle();
   const queryClient = useQueryClient();
 
@@ -78,10 +90,12 @@ function MemoriesPage() {
 
   const [addOpen, setAddOpen] = useState(false);
   const [selected, setSelected] = useState<FamilyMemory | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editContent, setEditContent] = useState("");
   const [editVis, setEditVis] = useState<MemoryVisibility>("circle");
+  const [editPermittedIds, setEditPermittedIds] = useState<string[]>([]);
 
   // Create form state
   const [title, setTitle] = useState("");
@@ -89,7 +103,15 @@ function MemoriesPage() {
   const [category, setCategory] = useState<MemoryCategory>("recipe");
   const [memoryType, setMemoryType] = useState<MemoryType>("semantic");
   const [visibility, setVisibility] = useState<MemoryVisibility>("circle");
+  const [permittedIds, setPermittedIds] = useState<string[]>([]);
   const [origLang, setOrigLang] = useState("en-IN");
+
+  const profileQ = useQuery(profileQuery());
+  const membersQ = useQuery({ ...membersQuery(circleId), enabled: Boolean(circleId) });
+  const myUserId = profileQ.data?.id ?? "";
+  const myMember = (membersQ.data ?? []).find((m) => m.id === myUserId);
+  const isAdmin = myMember?.role === "owner" || myMember?.role === "admin";
+  const otherMembers = (membersQ.data ?? []).filter((m) => m.id !== myUserId);
 
   const listQuery = useQuery({
     ...memoriesQuery(circleId, {
@@ -114,6 +136,7 @@ function MemoriesPage() {
         category,
         memoryType,
         visibility,
+        ...(visibility === "selected" ? { permittedUserIds: permittedIds } : {}),
         originalLanguage: origLang,
         approveImmediately: true,
       }),
@@ -122,6 +145,7 @@ function MemoriesPage() {
       setAddOpen(false);
       setTitle("");
       setContent("");
+      setPermittedIds([]);
       toast.success("Memory saved & indexed for Ask BaatLoop");
     },
     onError: (err) => toast.error("Could not save memory", { description: friendlyError(err) }),
@@ -155,6 +179,7 @@ function MemoriesPage() {
         title: editTitle.trim(),
         content: editContent.trim(),
         visibility: editVis,
+        ...(editVis === "selected" ? { permittedUserIds: editPermittedIds } : { permittedUserIds: [] }),
       }),
     onSuccess: async (updated) => {
       await invalidate();
@@ -190,6 +215,7 @@ function MemoriesPage() {
     setEditTitle(mem.title);
     setEditContent(mem.content);
     setEditVis(mem.visibility);
+    setEditPermittedIds(mem.permittedUserIds ?? []);
     setEditing(false);
     try {
       const fresh = await service.getMemory(mem.id);
@@ -197,10 +223,41 @@ function MemoriesPage() {
       setEditTitle(fresh.title);
       setEditContent(fresh.content);
       setEditVis(fresh.visibility);
+      setEditPermittedIds(fresh.permittedUserIds ?? []);
     } catch {
       // Keep cached summary visible.
     }
   };
+
+  useEffect(() => {
+    if (!initialMemoryId) return;
+    let cancelled = false;
+    service
+      .getMemory(initialMemoryId)
+      .then((mem) => {
+        if (!cancelled) {
+          setSelected(mem);
+          setEditTitle(mem.title);
+          setEditContent(mem.content);
+          setEditVis(mem.visibility);
+          setEditPermittedIds(mem.permittedUserIds ?? []);
+          setEditing(false);
+        }
+      })
+      .catch(() => {
+        // Ignore if deleted or no longer accessible.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialMemoryId]);
+
+  const toggleId = (list: string[], id: string, checked: boolean) =>
+    checked ? Array.from(new Set([...list, id])) : list.filter((x) => x !== id);
+
+  const canManageSelected = Boolean(
+    selected && (selected.contributorId === myUserId || (selected.visibility === "circle" && isAdmin)),
+  );
 
   const memories = listQuery.data ?? [];
   const pendingCount = (pendingCountQuery.data ?? []).length;
@@ -415,6 +472,24 @@ function MemoriesPage() {
                         </SelectContent>
                       </Select>
                     </div>
+                    {editVis === "selected" ? (
+                      <div className="space-y-2 rounded-lg bg-surface-warm p-3">
+                        <p className="text-xs font-semibold text-ink">Who can view this memory?</p>
+                        {otherMembers.length === 0 ? (
+                          <p className="text-xs text-meta">No other active members in this circle yet.</p>
+                        ) : (
+                          otherMembers.map((m) => (
+                            <label key={m.id} className="flex items-center gap-2 text-sm text-ink">
+                              <Checkbox
+                                checked={editPermittedIds.includes(m.id)}
+                                onCheckedChange={(c) => setEditPermittedIds((prev) => toggleId(prev, m.id, Boolean(c)))}
+                              />
+                              <span>{m.displayName}</span>
+                            </label>
+                          ))
+                        )}
+                      </div>
+                    ) : null}
                     <div className="flex gap-2">
                       <Button size="sm" disabled={updateMut.isPending} onClick={() => updateMut.mutate()}>
                         Save & re-index
@@ -458,42 +533,44 @@ function MemoriesPage() {
                   </div>
                 ) : null}
 
-                <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-                  {selected.approvalStatus === "pending" ? (
-                    <>
-                      <Button size="sm" disabled={approveMut.isPending} onClick={() => approveMut.mutate({ id: selected.id, decision: "approve" })}>
-                        <CheckCircle2 aria-hidden="true" />
-                        Approve & index
+                {canManageSelected ? (
+                  <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+                    {selected.approvalStatus === "pending" ? (
+                      <>
+                        <Button size="sm" disabled={approveMut.isPending} onClick={() => approveMut.mutate({ id: selected.id, decision: "approve" })}>
+                          <CheckCircle2 aria-hidden="true" />
+                          Approve & index
+                        </Button>
+                        <Button size="sm" variant="outline" disabled={approveMut.isPending} onClick={() => approveMut.mutate({ id: selected.id, decision: "reject" })}>
+                          <XCircle aria-hidden="true" />
+                          Reject
+                        </Button>
+                      </>
+                    ) : null}
+                    {!editing ? (
+                      <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                        Edit
                       </Button>
-                      <Button size="sm" variant="outline" disabled={approveMut.isPending} onClick={() => approveMut.mutate({ id: selected.id, decision: "reject" })}>
-                        <XCircle aria-hidden="true" />
-                        Reject
-                      </Button>
-                    </>
-                  ) : null}
-                  {!editing ? (
-                    <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                      Edit
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => outdatedMut.mutate({ id: selected.id, next: !selected.isOutdated })}
+                    >
+                      {selected.isOutdated ? "Mark current" : "Mark outdated"}
                     </Button>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => outdatedMut.mutate({ id: selected.id, next: !selected.isOutdated })}
-                  >
-                    {selected.isOutdated ? "Mark current" : "Mark outdated"}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    className="ml-auto"
-                    disabled={deleteMut.isPending}
-                    onClick={() => deleteMut.mutate(selected.id)}
-                  >
-                    <Trash2 aria-hidden="true" />
-                    Delete
-                  </Button>
-                </div>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      className="ml-auto"
+                      disabled={deleteMut.isPending}
+                      onClick={() => setConfirmDeleteId(selected.id)}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      Delete
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             </>
           ) : null}
@@ -581,6 +658,24 @@ function MemoriesPage() {
                 </Select>
               </div>
             </div>
+            {visibility === "selected" ? (
+              <div className="space-y-2 rounded-lg bg-surface-warm p-3">
+                <p className="text-xs font-semibold text-ink">Who can view this memory?</p>
+                {otherMembers.length === 0 ? (
+                  <p className="text-xs text-meta">No other active members in this circle yet.</p>
+                ) : (
+                  otherMembers.map((m) => (
+                    <label key={m.id} className="flex items-center gap-2 text-sm text-ink">
+                      <Checkbox
+                        checked={permittedIds.includes(m.id)}
+                        onCheckedChange={(c) => setPermittedIds((prev) => toggleId(prev, m.id, Boolean(c)))}
+                      />
+                      <span>{m.displayName}</span>
+                    </label>
+                  ))
+                )}
+              </div>
+            ) : null}
             <DialogFooter>
               <Button type="submit" disabled={title.trim().length < 2 || content.trim().length < 2 || create.isPending}>
                 {create.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
@@ -590,6 +685,17 @@ function MemoriesPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmDeleteId !== null}
+        onOpenChange={(o) => !o && setConfirmDeleteId(null)}
+        title="Delete this memory?"
+        description="This removes the memory and its search index permanently."
+        confirmLabel="Delete memory"
+        onConfirm={() => {
+          if (confirmDeleteId) deleteMut.mutate(confirmDeleteId);
+        }}
+      />
     </div>
   );
 }

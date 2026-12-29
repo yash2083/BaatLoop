@@ -1,13 +1,14 @@
 import json
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthUser, get_current_user
 from app.core.config import Settings, get_settings
-from app.core.errors import CreditExhaustedError, NotFoundError, ProviderError, ValidationAppError
+from app.core.errors import AppError, CreditExhaustedError, ForbiddenError, NotFoundError, ProviderError, ValidationAppError
 from app.db.base import utcnow
 from app.db.session import get_db
 from app.models.entities import (
@@ -308,6 +309,15 @@ async def submit_activity_response(
         raise NotFoundError("Three Generations activity not found.")
     await require_circle_member(db, act.circle_id, user.id)
 
+    # If explicit participants were selected for this activity, only they may respond (T4).
+    existing_parts = list(
+        (await db.execute(select(GenerationParticipant.user_id).where(GenerationParticipant.activity_id == act.id)))
+        .scalars()
+        .all()
+    )
+    if existing_parts and user.id not in existing_parts:
+        raise ForbiddenError("You are not a participant in this Three Generations activity.")
+
     clean_text = (response_text or "").strip() or None
     if audio is None and not clean_text:
         raise ValidationAppError("Write an answer or upload a voice recording.")
@@ -375,9 +385,17 @@ async def submit_activity_response(
         if audio_path:
             existing.audio_path = audio_path
             existing.duration_sec = duration_sec
+        else:
+            existing.audio_path = None
+            existing.duration_sec = None
         existing.transcript = transcript
         existing.original_language = lang
         existing.translations_json = {}
+
+    # Clear stale comparison when a response is updated after comparison (T10).
+    if act.status == "compared":
+        await db.execute(delete(PerspectiveComparison).where(PerspectiveComparison.activity_id == act.id))
+        act.status = "collecting"
 
     gp = (
         await db.execute(
@@ -392,7 +410,11 @@ async def submit_activity_response(
     else:
         gp.response_status = "responded"
 
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise AppError(409, "duplicate_response", "Your response was already submitted. Please refresh and try again.")
     return await _serialize_activity(
         db, act, user.id, prof.preferred_spoken_language if prof else "en-IN", translator=translator
     )
@@ -664,6 +686,39 @@ async def create_quest_from_activity(
     if act is None:
         raise NotFoundError("Three Generations activity not found.")
     await require_circle_member(db, act.circle_id, user.id)
+    resp_count = len(
+        (await db.execute(select(GenerationResponse.id).where(GenerationResponse.activity_id == act.id))).scalars().all()
+    )
+    if resp_count == 0:
+        raise ValidationAppError("Add at least one family response before creating a follow-up quest.")
+    existing_q = (
+        await db.execute(
+            select(FamilyQuest)
+            .where(FamilyQuest.circle_id == act.circle_id, FamilyQuest.source_activity_id == act.id)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing_q is not None:
+        return FamilyQuestOut(
+            id=existing_q.id,
+            circle_id=existing_q.circle_id,
+            title=existing_q.title,
+            description=existing_q.description,
+            category=existing_q.category,
+            instructions=list(existing_q.instructions or []),
+            difficulty=existing_q.difficulty,
+            quest_type=existing_q.quest_type,
+            status=existing_q.status,
+            due_date=existing_q.due_date.isoformat() if existing_q.due_date else None,
+            points_reward=existing_q.points_reward,
+            ai_generated=existing_q.ai_generated,
+            created_by_model=existing_q.created_by_model,
+            source_activity_id=existing_q.source_activity_id,
+            participants=[],
+            responses=[],
+            my_status="pending",
+            created_at=existing_q.created_at.isoformat(),
+        )
     rt = (
         await db.execute(
             select(FamilyRoundtable)
@@ -766,3 +821,20 @@ async def continue_activity_in_conversation(
         linked_activity_id=conv.linked_activity_id,
         member_ids=[user.id],
     )
+
+
+@router.delete("/three-generations/{activity_id}", status_code=204)
+async def delete_activity(
+    activity_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    act = await db.get(ThreeGenerationsActivity, activity_id)
+    if act is None:
+        raise NotFoundError("Three Generations activity not found.")
+    member = await require_circle_member(db, act.circle_id, user.id)
+    if act.created_by != user.id and member.role not in ("owner", "admin"):
+        raise ForbiddenError("Only the creator or a circle admin can delete this activity.")
+    await db.delete(act)
+    await db.commit()
+    return Response(status_code=204)

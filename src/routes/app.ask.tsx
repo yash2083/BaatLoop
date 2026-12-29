@@ -20,6 +20,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AudioPlayer } from "@/components/conversation/AudioPlayer";
+import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { RouteError, RoutePending } from "@/components/feedback/RouteStates";
 import { StatusBadge } from "@/components/feedback/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ import { friendlyError } from "@/lib/api/client";
 import { pageMeta } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { service } from "@/services";
-import { chatSessionQuery, chatSessionsQuery, documentsQuery } from "@/services/queries";
+import { chatSessionQuery, chatSessionsQuery, documentsQuery, profileQuery } from "@/services/queries";
 import type { ChatActionPreview, ChatMessage } from "@/types";
 
 interface AskSearch {
@@ -88,12 +89,14 @@ function AskBaatLoopPage() {
 
   const [activeSessionId, setActiveSessionId] = useState<string>("");
   const [language, setLanguage] = useState("en-IN");
+  const [langInitialized, setLangInitialized] = useState(false);
   const [selectedDocId, setSelectedDocId] = useState<string>(initialDocId ?? "__all__");
   const [speakReply, setSpeakReply] = useState(false);
   const [input, setInput] = useState(initialQ ?? "");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [dismissedActions, setDismissedActions] = useState<string[]>([]);
   const [localMessages, setLocalMessages] = useState<ChatMessage[]>([]);
+  const [deleteSessionTarget, setDeleteSessionTarget] = useState<{ id: string; title: string } | null>(null);
 
   const [recording, setRecording] = useState(false);
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
@@ -103,14 +106,31 @@ function AskBaatLoopPage() {
 
   const sessions = useQuery({ ...chatSessionsQuery(circleId), enabled: Boolean(circleId) });
   const docs = useQuery({ ...documentsQuery(circleId), enabled: Boolean(circleId) });
+  const profile = useQuery(profileQuery());
   const readyDocs = (docs.data ?? []).filter((d) => d.status === "ready");
   const sessionDetail = useQuery({ ...chatSessionQuery(activeSessionId), enabled: Boolean(activeSessionId) });
 
   useEffect(() => {
-    if (!activeSessionId && sessions.data && sessions.data.length > 0 && !initialDocId) {
+    if (!langInitialized && profile.data?.preferredSpokenLanguage) {
+      setLanguage(profile.data.preferredSpokenLanguage);
+      setLangInitialized(true);
+    }
+  }, [langInitialized, profile.data?.preferredSpokenLanguage]);
+
+  // Keep selectedDocId aligned if the user opens /app/ask?documentId=... while already on this route.
+  useEffect(() => {
+    if (initialDocId) {
+      setSelectedDocId(initialDocId);
+      setActiveSessionId("");
+      setLocalMessages([]);
+    }
+  }, [initialDocId]);
+
+  useEffect(() => {
+    if (!activeSessionId && sessions.data && sessions.data.length > 0 && !initialDocId && selectedDocId === "__all__") {
       setActiveSessionId(sessions.data[0]!.id);
     }
-  }, [activeSessionId, sessions.data, initialDocId]);
+  }, [activeSessionId, sessions.data, initialDocId, selectedDocId]);
 
   useEffect(() => {
     if (sessionDetail.data?.messages) {
@@ -353,9 +373,9 @@ function AskBaatLoopPage() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-7 shrink-0 opacity-70 hover:opacity-100"
+                className="size-8 shrink-0 opacity-70 hover:opacity-100"
                 aria-label={`Delete chat ${s.title}`}
-                onClick={() => removeSession.mutate(s.id)}
+                onClick={() => setDeleteSessionTarget({ id: s.id, title: s.title })}
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
               </Button>
@@ -572,6 +592,7 @@ function AskBaatLoopPage() {
                         <Link
                           key={c.chunkId}
                           to={c.documentId && !c.memoryId ? "/app/library" : "/app/memories"}
+                          {...(c.memoryId ? { search: { memoryId: c.memoryId } } : {})}
                           className="rounded-lg border border-border bg-background p-2.5 text-xs transition-colors hover:border-terracotta"
                         >
                           <p className="flex items-center gap-1.5 font-bold text-ink">
@@ -671,10 +692,16 @@ function AskBaatLoopPage() {
             name="question"
             aria-label="Ask about your family memories"
             placeholder="Ask a memory…"
+            maxLength={3000}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             className="min-w-0 flex-1 border-0 bg-transparent px-2 text-sm shadow-none focus-visible:ring-0"
           />
+          {input.length >= 2500 ? (
+            <span className="tabular shrink-0 text-[11px] text-meta" aria-live="polite">
+              {input.length}/3000
+            </span>
+          ) : null}
           <Button
             type="submit"
             size="sm"
@@ -696,6 +723,17 @@ function AskBaatLoopPage() {
           <div className="mt-4 h-[calc(100%-60px)]">{sessionListUI}</div>
         </SheetContent>
       </Sheet>
+
+      <ConfirmDialog
+        open={deleteSessionTarget !== null}
+        onOpenChange={(o) => !o && setDeleteSessionTarget(null)}
+        title="Delete this chat?"
+        description={`“${deleteSessionTarget?.title ?? "This conversation"}” and its messages will be deleted permanently.`}
+        confirmLabel="Delete chat"
+        onConfirm={() => {
+          if (deleteSessionTarget) removeSession.mutate(deleteSessionTarget.id);
+        }}
+      />
     </div>
   );
 }

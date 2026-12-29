@@ -51,8 +51,13 @@ def _can_view_doc(doc: FamilyDocument, user_id: str, _is_admin: bool = False) ->
     return doc.uploaded_by == user_id
 
 
-def _serialize_doc(doc: FamilyDocument, uploader_name: str) -> FamilyDocumentOut:
+async def _serialize_doc(doc: FamilyDocument, uploader_name: str) -> FamilyDocumentOut:
     extracted = ExtractedFieldsOut.model_validate(doc.extracted_json) if doc.extracted_json else None
+    dl_url = (
+        await storage_service.create_signed_url("family-documents", doc.storage_path)
+        if doc.storage_path
+        else None
+    )
     return FamilyDocumentOut(
         id=doc.id,
         circle_id=doc.circle_id,
@@ -69,6 +74,7 @@ def _serialize_doc(doc: FamilyDocument, uploader_name: str) -> FamilyDocumentOut
         extraction_status=doc.extraction_status,
         page_count=doc.page_count,
         summary=doc.summary,
+        download_url=dl_url,
     )
 
 
@@ -148,7 +154,7 @@ async def list_documents(
             .order_by(FamilyDocument.created_at.desc())
         )
     ).all()
-    return [_serialize_doc(doc, name) for doc, name in rows if _can_view_doc(doc, user.id, is_admin)]
+    return [await _serialize_doc(doc, name) for doc, name in rows if _can_view_doc(doc, user.id, is_admin)]
 
 
 @router.post("", response_model=FamilyDocumentOut, status_code=201)
@@ -194,7 +200,7 @@ async def upload_document(
     await db.refresh(doc)
 
     background_tasks.add_task(_parse_document_job, doc.id, doc_ai, embedder, settings, content_type)
-    return _serialize_doc(doc, user.display_name)
+    return await _serialize_doc(doc, user.display_name)
 
 
 @router.get("/{document_id}", response_model=FamilyDocumentOut)
@@ -210,7 +216,7 @@ async def get_document(
     if not _can_view_doc(doc, user.id, member.role in ("owner", "admin")):
         raise ForbiddenError("You do not have permission to view this document.")
     uploader = await db.get(Profile, doc.uploaded_by)
-    return _serialize_doc(doc, uploader.display_name if uploader else "Member")
+    return await _serialize_doc(doc, uploader.display_name if uploader else "Member")
 
 
 @router.get("/{document_id}/status", response_model=DocumentStatusOut)
@@ -412,7 +418,7 @@ async def save_document_fields(
     doc.reviewed = True
     await db.commit()
     uploader = await db.get(Profile, doc.uploaded_by)
-    return _serialize_doc(doc, uploader.display_name if uploader else "Member")
+    return await _serialize_doc(doc, uploader.display_name if uploader else "Member")
 
 
 @router.delete("/{document_id}", status_code=204)

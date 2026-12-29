@@ -1,9 +1,12 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthUser, get_current_user
-from app.core.errors import NotFoundError
+from app.core.errors import NotFoundError, ValidationAppError
 from app.db.session import get_db
 from app.models.entities import ChallengeCompletion, ChallengeEnrolment, Profile
 from app.schemas.api import (
@@ -115,11 +118,18 @@ async def start_or_restart_challenge(
     if not circle_id:
         raise NotFoundError("Circle not found.")
     await require_circle_member(db, circle_id, user.id)
-    fresh = ChallengeEnrolment(circle_id=circle_id, status="active")
-    db.add(fresh)
+    # Reset ONLY this user's completions so restarting never wipes other family members' progress.
+    enrolment = await _get_or_create_enrolment(db, circle_id)
+    await db.execute(
+        delete(ChallengeCompletion).where(
+            ChallengeCompletion.enrolment_id == enrolment.id,
+            ChallengeCompletion.user_id == user.id,
+        )
+    )
+    enrolment.status = "active"
     await db.commit()
-    await db.refresh(fresh)
-    return await _build_challenge_out(db, fresh, user.id)
+    await db.refresh(enrolment)
+    return await _build_challenge_out(db, enrolment, user.id)
 
 
 @router.post("/{enrolment_id}/complete", response_model=ChallengeOut)
@@ -133,15 +143,29 @@ async def complete_day(
     if enrolment is None:
         raise NotFoundError("Challenge not found.")
     await require_circle_member(db, enrolment.circle_id, user.id)
-    existing = (
+    if enrolment.status == "paused":
+        raise ValidationAppError("Resume the challenge before completing a day.")
+
+    my_rows = (
         await db.execute(
             select(ChallengeCompletion).where(
                 ChallengeCompletion.enrolment_id == enrolment_id,
                 ChallengeCompletion.user_id == user.id,
-                ChallengeCompletion.day_number == body.day,
             )
         )
-    ).scalar_one_or_none()
+    ).scalars().all()
+    by_day = {r.day_number: r for r in my_rows}
+    if body.day > 1 and (body.day - 1) not in by_day:
+        raise ValidationAppError(f"Complete or skip Day {body.day - 1} before Day {body.day}.")
+    today = date.today()
+    already_today = next(
+        (r for r in my_rows if r.status == "completed" and r.day_number != body.day and r.completed_at and r.completed_at.date() == today),
+        None,
+    )
+    if already_today is not None:
+        raise ValidationAppError("One day at a time — come back tomorrow for the next day!")
+
+    existing = by_day.get(body.day)
     if existing is None:
         db.add(
             ChallengeCompletion(
@@ -157,7 +181,10 @@ async def complete_day(
         existing.status = "completed"
         existing.linked_conversation_id = body.conversation_id
         existing.evidence_message_id = body.evidence_message_id
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
     return await _build_challenge_out(db, enrolment, user.id)
 
 
@@ -183,6 +210,8 @@ async def skip_day(
     ).scalar_one_or_none()
     if existing is None:
         db.add(ChallengeCompletion(enrolment_id=enrolment_id, user_id=user.id, day_number=body.day, status="skipped"))
+    elif existing.status == "completed":
+        raise ValidationAppError("A completed day cannot be changed to skipped.")
     else:
         existing.status = "skipped"
     await db.commit()

@@ -304,6 +304,7 @@ class FamilyDocumentOut(CamelModel):
     extraction_status: str = "pending"
     page_count: int | None = None
     summary: str | None = None
+    download_url: str | None = None
 
 
 class DocumentStatusOut(CamelModel):

@@ -389,6 +389,7 @@ function QuestsPage() {
               {q.description ? <p className="text-sm leading-relaxed text-muted-foreground">{q.description}</p> : null}
               <p className="tabular text-xs text-meta">
                 {q.responses.length} {q.responses.length === 1 ? "response" : "responses"}
+                {q.dueDate ? ` · Due ${new Date(`${q.dueDate}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}
               </p>
               <div className="mt-auto flex flex-wrap gap-2 pt-2">
                 <Button size="sm" className="h-10" onClick={() => setSelected(q)}>
@@ -430,6 +431,7 @@ function QuestsPage() {
                 <DialogTitle>{selected.title}</DialogTitle>
                 <DialogDescription>
                   {CATEGORY_LABELS[selected.category] ?? selected.category} · {TYPE_LABELS[selected.questType] ?? selected.questType} · +{selected.pointsReward} collective pts
+                  {selected.dueDate ? ` · Due ${new Date(`${selected.dueDate}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : ""}
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
