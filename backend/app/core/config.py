@@ -113,6 +113,11 @@ class Settings(BaseSettings):
         clean = "/" + v.strip("/")
         return clean if clean != "/" else ""
 
+    @field_validator("sarvam_api_key", "sarvam_base_url", "sarvam_v2_base_url", "sarvam_voice_api_key")
+    @classmethod
+    def strip_sarvam_values(cls, v: str) -> str:
+        return v.strip().strip('"').strip("'").strip()
+
     @field_validator("database_url")
     @classmethod
     def normalize_database_url(cls, v: str) -> str:

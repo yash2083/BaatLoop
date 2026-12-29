@@ -82,7 +82,7 @@ class SarvamClient:
 
     def _headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
         headers = {
-            "api-subscription-key": self.settings.sarvam_api_key,
+            "api-subscription-key": self.settings.sarvam_api_key.strip().strip('"').strip("'").strip(),
             "Accept": "application/json",
         }
         if extra:
@@ -122,6 +122,10 @@ class SarvamClient:
                     )
                 except httpx.TimeoutException as exc:
                     last_exc = exc
+                    logger.warning(
+                        f"Sarvam timeout ({type(exc).__name__})",
+                        extra={"action": action, "provider": "sarvam", "model_id": model_id, "error_type": type(exc).__name__},
+                    )
                     if attempt == max_attempts:
                         raise ProviderError(
                             message="Language provider timed out.",
@@ -133,6 +137,10 @@ class SarvamClient:
                     continue
                 except httpx.HTTPError as exc:
                     last_exc = exc
+                    logger.warning(
+                        f"Sarvam network/protocol error ({type(exc).__name__})",
+                        extra={"action": action, "provider": "sarvam", "model_id": model_id, "error_type": type(exc).__name__},
+                    )
                     if attempt == max_attempts:
                         raise ProviderError(
                             message="Could not reach the language provider.",

@@ -169,3 +169,16 @@ async def test_before_pagination_sets_has_older_header(client) -> None:
     r_before = await ac.get(f"/api/v1/conversations/{conv['id']}/messages?before={ids[-1]}&limit=3", headers=_h("pg_o"))
     assert r_before.status_code == 200
     assert r_before.headers.get("X-Has-Older") == "true"
+
+
+def test_sarvam_key_and_urls_strip_whitespace_and_quotes() -> None:
+    from app.core.config import Settings
+
+    s = Settings(
+        sarvam_api_key=' "sk_dummy_value\n" ',
+        sarvam_base_url=" https://api.sarvam.ai\n",
+        sarvam_v2_base_url="https://api.sarvam.ai/v2 ",
+    )
+    assert s.sarvam_api_key == "sk_dummy_value"
+    assert s.sarvam_base_url == "https://api.sarvam.ai"
+    assert s.sarvam_v2_base_url == "https://api.sarvam.ai/v2"
