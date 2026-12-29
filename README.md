@@ -107,7 +107,7 @@ API docs are served at `http://localhost:8000/docs`, and health check at `http:/
 
 ### 3. Supabase PostgreSQL migration
 
-Apply migrations `0001` through `0007_connect_nudges_chains_score.sql` in `supabase/migrations/` to your Supabase project (via Supabase CLI or SQL Editor). Migration `0006` enables `vector` (`pgvector` 0.8.2) and `pg_trgm` in the `extensions` schema and creates RLS-protected memory, chunk, revision, permission, and chat tables. Migration `0007` adds `conversation_nudges`, `call_rooms`, `call_participants`, `call_events`, `weekly_learning_activities`, `connection_activity_events`, message chain linkage columns, quest verification metadata, and privacy toggles. Then set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_JWT_SECRET` (or JWKS), `SUPABASE_SERVICE_ROLE_KEY`, and `STORAGE_BACKEND=supabase` in `backend/.env`.
+Apply migrations `0001` through `0008_rls_and_privacy_hardening.sql` in `supabase/migrations/` to your Supabase project (via Supabase CLI or SQL Editor). Migration `0006` enables `vector` (`pgvector` 0.8.2) and `pg_trgm` in the `extensions` schema and creates RLS-protected memory, chunk, revision, permission, and chat tables. Migration `0007` adds `conversation_nudges`, `call_rooms`, `call_participants`, `call_events`, `weekly_learning_activities`, `connection_activity_events`, message chain linkage columns, quest verification metadata, and privacy toggles. Migration `0008` hardens RLS with non-recursive `SECURITY DEFINER` helpers, removes admin bypass on private/selected memories and documents, protects call participant rows, and stops client-forged memory revisions/events. Then set `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_JWT_SECRET` (or JWKS), `SUPABASE_SERVICE_ROLE_KEY`, and `STORAGE_BACKEND=supabase` in `backend/.env`.
 
 To enable live WebRTC audio/video streams in `/app/connect` (between 2+ authenticated users), create a free **LiveKit Cloud Build** project (5,000 WebRTC min/month, 50 GB data transfer, automatic STUN/TURN, no credit card) or self-host LiveKit SFU, and set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` in `backend/.env` only. When unset, `/app/connect` honestly disables live streams while keeping scheduling, call history, AI Call Companion, and Family Connection Score active.
 
@@ -146,7 +146,7 @@ npx tsc --noEmit
 npm test
 npm run build
 
-# Backend — 54/54 pytest passed
+# Backend — 58/58 pytest passed
 cd backend
 pytest
 ```

@@ -217,6 +217,13 @@ async def create_room(
 ) -> dict[str, object]:
     await require_circle_member(db, body.circle_id, user.id)
 
+    if body.conversation_id:
+        from app.models.entities import Conversation
+
+        conv = await db.get(Conversation, body.conversation_id)
+        if conv is None or conv.circle_id != body.circle_id:
+            raise ValidationAppError("Selected conversation does not belong to this family circle.")
+
     active_ids = set(
         (
             await db.execute(
@@ -525,6 +532,8 @@ async def call_companion(
     if room is None:
         raise NotFoundError("Call room not found.")
     member = await require_circle_member(db, room.circle_id, user.id)
+    if room.call_type != "group" and not await _is_room_participant(db, room, user.id):
+        raise ForbiddenError("You are not a participant in this private call.")
 
     q = body.topic_hint or room.title or "family stories recipes traditions"
     hits = await hybrid_search(

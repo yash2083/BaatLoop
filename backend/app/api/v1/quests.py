@@ -1,14 +1,14 @@
 import json
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthUser, get_current_user
 from app.core.config import Settings, get_settings
-from app.core.errors import CreditExhaustedError, NotFoundError, ProviderError, ValidationAppError
+from app.core.errors import CreditExhaustedError, ForbiddenError, NotFoundError, ProviderError, ValidationAppError
 from app.db.base import utcnow
 from app.db.session import get_db
 from app.models.entities import (
@@ -439,22 +439,6 @@ async def join_quest(
     if q is None:
         raise NotFoundError("Quest not found.")
     await require_circle_member(db, q.circle_id, user.id)
-    # Deduplicate repeated "Start conversation" clicks for the same quest.
-    existing_conv = (
-        await db.execute(
-            select(Conversation).where(Conversation.circle_id == q.circle_id, Conversation.linked_quest_id == q.id)
-        )
-    ).scalars().first()
-    if existing_conv is not None:
-        return ConversationOut(
-            id=existing_conv.id,
-            circle_id=existing_conv.circle_id,
-            title=existing_conv.title,
-            conversation_type=existing_conv.conversation_type,
-            status=existing_conv.status,
-            linked_quest_id=existing_conv.linked_quest_id,
-            member_ids=[user.id],
-        )
     existing = (
         await db.execute(
             select(QuestParticipant).where(QuestParticipant.quest_id == q.id, QuestParticipant.user_id == user.id)
@@ -484,32 +468,18 @@ async def submit_quest_response(
     if q is None:
         raise NotFoundError("Quest not found.")
     await require_circle_member(db, q.circle_id, user.id)
-    # Deduplicate repeated "Start conversation" clicks for the same quest.
-    existing_conv = (
-        await db.execute(
-            select(Conversation).where(Conversation.circle_id == q.circle_id, Conversation.linked_quest_id == q.id)
-        )
-    ).scalars().first()
-    if existing_conv is not None:
-        return ConversationOut(
-            id=existing_conv.id,
-            circle_id=existing_conv.circle_id,
-            title=existing_conv.title,
-            conversation_type=existing_conv.conversation_type,
-            status=existing_conv.status,
-            linked_quest_id=existing_conv.linked_quest_id,
-            member_ids=[user.id],
-        )
 
     if q.due_date is not None and q.due_date < date.today():
         raise ValidationAppError("This quest has passed its due date.")
 
     clean_text = (text_response or "").strip() or None
+    if clean_text and len(clean_text) > 3000:
+        raise ValidationAppError("Quest response must be 3,000 characters or fewer.")
     if audio is None and not clean_text:
         raise ValidationAppError("Write a short response or upload a voice recording.")
     if audio is None and clean_text and len(clean_text) < 3:
         raise ValidationAppError("Please share at least a short phrase (3+ characters) or a voice note.")
-    if audio is None and q.objective_type in ("call", "group_call"):
+    if q.objective_type in ("call", "group_call"):
         ended_ids = list(
             (
                 await db.execute(
@@ -789,3 +759,20 @@ async def list_call_challenge_presets(
 ) -> list[dict[str, str]]:
     await require_circle_member(db, circle_id, user.id)
     return CALL_CHALLENGE_PRESETS
+
+
+@router.delete("/quests/{quest_id}", status_code=204)
+async def delete_quest(
+    quest_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    q = await db.get(FamilyQuest, quest_id)
+    if q is None:
+        raise NotFoundError("Quest not found.")
+    member = await require_circle_member(db, q.circle_id, user.id)
+    if q.created_by != user.id and member.role not in ("owner", "admin"):
+        raise ForbiddenError("Only the creator or a circle admin can delete this quest.")
+    await db.delete(q)
+    await db.commit()
+    return Response(status_code=204)

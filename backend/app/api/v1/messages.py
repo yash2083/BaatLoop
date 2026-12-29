@@ -124,9 +124,12 @@ async def list_messages(
                     Message.created_at < anchor.created_at,
                 )
                 .order_by(Message.created_at.desc(), Message.id.desc())
-                .limit(limit)
+                .limit(limit + 1)
             )
             older = list((await db.execute(b_stmt)).scalars().all())
+            if len(older) > limit:
+                response.headers["X-Has-Older"] = "true"
+                older = older[:limit]
             return [await serialize_message(db, m, viewer_id=user.id) for m in reversed(older)]
     if cursor:
         anchor = await db.get(Message, cursor)
@@ -220,6 +223,7 @@ async def send_voice_message(
     audio: UploadFile = File(...),
     duration_sec: int = Form(default=0, alias="durationSec"),
     caption: str | None = Form(default=None),
+    reply_to_message_id: str | None = Form(default=None, alias="replyToMessageId"),
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -256,6 +260,11 @@ async def send_voice_message(
         raise ValidationAppError("Uploaded file does not appear to be a valid audio recording.")
 
     prof = await db.get(Profile, user.id)
+    valid_reply_id: str | None = None
+    if reply_to_message_id:
+        parent = await db.get(Message, reply_to_message_id)
+        if parent is not None and parent.conversation_id == conversation_id and parent.deleted_at is None:
+            valid_reply_id = parent.id
     msg = Message(
         conversation_id=conversation_id,
         sender_id=user.id,
@@ -265,6 +274,7 @@ async def send_voice_message(
         source_language=prof.preferred_spoken_language if prof else "en-IN",
         processing_status="queued",
         idempotency_key=idempotency_key,
+        reply_to_message_id=valid_reply_id,
     )
     db.add(msg)
     if await db.get(ConversationMember, (conversation_id, user.id)) is None:

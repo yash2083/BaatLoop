@@ -178,7 +178,10 @@ create policy family_memories_select on public.family_memories
 create policy family_memories_update on public.family_memories
   for update to authenticated
   using (app_private.can_manage_memory(id))
-  with check (app_private.is_circle_member(circle_id));
+  with check (
+    app_private.is_circle_member(circle_id)
+    and app_private.can_manage_memory(id)
+  );
 
 create policy family_memories_delete on public.family_memories
   for delete to authenticated

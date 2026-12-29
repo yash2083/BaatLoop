@@ -98,7 +98,12 @@ async def _parse_document_job(
                 raise ProviderError("Uploaded document file missing.", retryable=False)
             await check_credit_reserve(db, settings)
             resolved_type = content_type
-            if doc.file_type == "pdf":
+            lower_name = doc.name.lower()
+            if lower_name.endswith(".docx"):
+                resolved_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            elif lower_name.endswith(".doc"):
+                resolved_type = "application/msword"
+            elif doc.file_type == "pdf":
                 resolved_type = "application/pdf"
             elif doc.file_type == "text" and not resolved_type.startswith("text/"):
                 resolved_type = "text/plain"

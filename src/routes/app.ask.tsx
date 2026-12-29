@@ -136,7 +136,11 @@ function AskBaatLoopPage() {
     if (sessionDetail.data?.messages) {
       setLocalMessages(sessionDetail.data.messages);
     }
-  }, [sessionDetail.data?.messages]);
+    if (sessionDetail.data?.selectedLanguage && !initialDocId) {
+      setLanguage(sessionDetail.data.selectedLanguage);
+      setLangInitialized(true);
+    }
+  }, [sessionDetail.data?.messages, sessionDetail.data?.selectedLanguage, initialDocId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });

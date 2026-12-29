@@ -38,7 +38,7 @@ export function ReactionBar({
             disabled={toggle.isPending}
             onClick={() => toggle.mutate(emoji)}
             className={cn(
-              "inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border px-2 text-xs transition-colors",
+              "inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1 rounded-full border px-3 text-sm transition-colors",
               active
                 ? "border-terracotta/50 bg-terracotta-soft text-terracotta-dark font-semibold"
                 : "border-transparent bg-secondary/70 text-ink-soft hover:border-border hover:text-ink",

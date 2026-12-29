@@ -60,6 +60,7 @@ function QuestsPage() {
   const [category, setCategory] = useState<QuestCategory>("childhood_stories");
   const [questType, setQuestType] = useState<QuestType>("daily");
   const [difficulty, setDifficulty] = useState<QuestDifficulty>("easy");
+  const [dueDate, setDueDate] = useState("");
 
   // Response state
   const [replyText, setReplyText] = useState("");
@@ -133,6 +134,7 @@ function QuestsPage() {
         questType,
         difficulty,
         pointsReward: DIFFICULTY_POINTS[difficulty],
+        ...(dueDate ? { dueDate } : {}),
         instructions: [
           "Ask or share using a voice message or text reply.",
           "Listen to each other's stories in your preferred language.",
@@ -143,6 +145,7 @@ function QuestsPage() {
       setCreateOpen(false);
       setTitle("");
       setDescription("");
+      setDueDate("");
       setSelected(q);
       toast.success("Quest created");
     },
@@ -582,6 +585,17 @@ function QuestsPage() {
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            <div>
+              <Label htmlFor="cq-due-date">Due date (optional)</Label>
+              <Input
+                id="cq-due-date"
+                type="date"
+                min={new Date().toISOString().slice(0, 10)}
+                className="mt-1.5"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+              />
             </div>
             <DialogFooter>
               <Button type="submit" disabled={title.trim().length < 2 || create.isPending}>

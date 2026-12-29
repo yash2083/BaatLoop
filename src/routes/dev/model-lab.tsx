@@ -144,8 +144,8 @@ function ModelLab() {
   };
 
   return (
-    <div className="min-h-dvh bg-background">
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:py-10">
+    <div className="min-h-dvh overflow-x-clip bg-background">
+      <div className="mx-auto min-w-0 max-w-5xl px-4 py-6 sm:px-6 lg:py-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button asChild variant="ghost" className="-ml-3 text-ink">
             <Link to="/app/home">

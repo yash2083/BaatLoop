@@ -220,6 +220,10 @@ async def list_activities(
     db: AsyncSession = Depends(get_db),
 ) -> list[ThreeGenActivityOut]:
     await require_circle_member(db, circle_id, user.id)
+    if body.source_conversation_id:
+        src_conv = await db.get(Conversation, body.source_conversation_id)
+        if src_conv is None or src_conv.circle_id != circle_id:
+            raise ValidationAppError("Source conversation does not belong to this family circle.")
     prof = await db.get(Profile, user.id)
     viewer_lang = prof.preferred_spoken_language if prof else "en-IN"
     rows = (
@@ -241,6 +245,10 @@ async def create_activity(
     db: AsyncSession = Depends(get_db),
 ) -> ThreeGenActivityOut:
     await require_circle_member(db, circle_id, user.id)
+    if body.source_conversation_id:
+        src_conv = await db.get(Conversation, body.source_conversation_id)
+        if src_conv is None or src_conv.circle_id != circle_id:
+            raise ValidationAppError("Source conversation does not belong to this family circle.")
     active_ids = list(
         (
             await db.execute(
@@ -392,10 +400,12 @@ async def submit_activity_response(
         existing.original_language = lang
         existing.translations_json = {}
 
-    # Clear stale comparison when a response is updated after comparison (T10).
-    if act.status == "compared":
+    # Clear stale comparison & roundtable when a response is updated after comparison/completion (T10).
+    if act.status in ("compared", "completed"):
         await db.execute(delete(PerspectiveComparison).where(PerspectiveComparison.activity_id == act.id))
+        await db.execute(delete(FamilyRoundtable).where(FamilyRoundtable.activity_id == act.id))
         act.status = "collecting"
+        act.completed_at = None
 
     gp = (
         await db.execute(

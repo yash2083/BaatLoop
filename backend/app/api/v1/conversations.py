@@ -155,6 +155,7 @@ async def _recent_thread_context(db: AsyncSession, conversation_id: str, limit: 
 async def list_conversations(
     circle_id: str,
     filter_by: str | None = Query(default=None, alias="filter"),
+    q: str | None = Query(default=None, max_length=200),
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[ConversationOut]:
@@ -180,6 +181,7 @@ async def list_conversations(
         .scalars()
         .all()
     )
+    needle = (q or "").strip().lower()
 
     out: list[ConversationOut] = []
     for c in rows:
@@ -190,6 +192,39 @@ async def list_conversations(
             continue
         if filter_by == "grandparents" and not (set(item.member_ids) & grandparent_ids):
             continue
+        if filter_by in ("voice", "text"):
+            has_type = (
+                await db.execute(
+                    select(Message.id)
+                    .where(
+                        Message.conversation_id == c.id,
+                        Message.deleted_at.is_(None),
+                        Message.message_type == filter_by,
+                    )
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if has_type is None:
+                continue
+        if needle:
+            title_hit = needle in item.title.lower()
+            last_hit = item.last_message is not None and (
+                needle in item.last_message.snippet.lower() or needle in item.last_message.sender_name.lower()
+            )
+            if not title_hit and not last_hit:
+                msg_hit = (
+                    await db.execute(
+                        select(Message.id)
+                        .where(
+                            Message.conversation_id == c.id,
+                            Message.deleted_at.is_(None),
+                            Message.text_body.ilike(f"%{needle}%"),
+                        )
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if msg_hit is None:
+                    continue
         out.append(item)
     return out
 

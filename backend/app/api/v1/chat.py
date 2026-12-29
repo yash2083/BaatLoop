@@ -542,10 +542,14 @@ async def create_session(
     db: AsyncSession = Depends(get_db),
 ) -> ChatSessionOut:
     member = await require_circle_member(db, body.circle_id, user.id)
+    if body.selected_language not in _LANG_NAMES:
+        raise ValidationAppError(f"Unsupported language code: {body.selected_language}")
     if body.document_id:
         doc = await db.get(FamilyDocument, body.document_id)
         if doc is None or doc.circle_id != body.circle_id:
             raise NotFoundError("Document not found in this circle.")
+        if doc.visibility == "private" and doc.uploaded_by != user.id:
+            raise ForbiddenError("You do not have access to this private document.")
         if doc.visibility != "circle" and doc.uploaded_by != user.id and member.role not in ("owner", "admin"):
             raise ForbiddenError("You do not have access to this document.")
     s = ChatSession(
@@ -610,6 +614,8 @@ async def send_chat_message(
         raise ForbiddenError("This chat session is private.")
     member = await require_circle_member(db, s.circle_id, user.id)
     target_lang = body.language_code or s.selected_language
+    if target_lang not in _LANG_NAMES:
+        raise ValidationAppError(f"Unsupported language code: {target_lang}")
     s.selected_language = target_lang
     _, assistant = await _run_rag_turn(
         db,
@@ -702,6 +708,8 @@ async def _ensure_action_pending(
     action_id: str | None,
     user_id: str,
 ) -> None:
+    if bool(message_id) != bool(action_id):
+        raise ValidationAppError("Both messageId and actionId are required together.")
     if not message_id or not action_id:
         return
     msg = await db.get(ChatMessage, message_id)

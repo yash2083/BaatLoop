@@ -22,10 +22,17 @@ import { pageMeta } from "@/lib/seo";
 
 export const Route = createFileRoute("/")({
   head: () => ({
-    meta: pageMeta(
-      "BaatLoop — Discover a reason to connect. Keep every story alive.",
-      "AI-powered multilingual family connection platform with in-app audio/video calls, Conversation Nudges, Voice Chains, Ask Grandma, Family Memories, Call Challenges, and Three Generations.",
-    ),
+    meta: [
+      ...pageMeta(
+        "BaatLoop — Discover a reason to connect. Keep every story alive.",
+        "AI-powered multilingual family connection platform with in-app audio/video calls, Conversation Nudges, Voice Chains, Ask Grandma, Family Memories, Call Challenges, and Three Generations.",
+      ).filter((m) => !("name" in m && m.name === "twitter:card")),
+      { property: "og:image", content: "https://baatloop.vercel.app/og.png" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "https://baatloop.vercel.app/og.png" },
+    ],
   }),
   component: Landing,
 });

@@ -335,17 +335,36 @@ function MemoriesPage() {
           ) : (
             <ul className="grid gap-3 md:grid-cols-2">
               {searchResults.map((hit) => (
-                <li key={hit.chunkId} className="rounded-xl border border-border bg-background p-3.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge tone="info">{hit.category}</StatusBadge>
-                    {hit.pageNumber ? <StatusBadge tone="neutral">Page {hit.pageNumber}</StatusBadge> : null}
-                    <span className="tabular ml-auto text-[11px] text-meta">score {hit.score.toFixed(2)}</span>
-                  </div>
-                  <p className="mt-2 font-bold text-ink">{hit.title}</p>
-                  <p className="mt-1 line-clamp-3 text-sm text-ink-soft">{hit.snippet}</p>
-                  <p className="mt-2 text-xs text-meta">
-                    by {hit.contributorName} · {languageName(hit.originalLanguage)}
-                  </p>
+                <li key={hit.chunkId}>
+                  <button
+                    type="button"
+                    className="h-full w-full cursor-pointer rounded-xl border border-border bg-background p-3.5 text-left transition-colors hover:border-terracotta"
+                    onClick={() => {
+                      if (!hit.memoryId) return;
+                      service
+                        .getMemory(hit.memoryId)
+                        .then((mem) => {
+                          setSelected(mem);
+                          setEditTitle(mem.title);
+                          setEditContent(mem.content);
+                          setEditVis(mem.visibility);
+                          setEditPermittedIds(mem.permittedUserIds ?? []);
+                          setEditing(false);
+                        })
+                        .catch((err) => toast.error("Could not open memory", { description: friendlyError(err) }));
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge tone="info">{hit.category}</StatusBadge>
+                      {hit.pageNumber ? <StatusBadge tone="neutral">Page {hit.pageNumber}</StatusBadge> : null}
+                      <span className="tabular ml-auto text-[11px] text-meta">score {hit.score.toFixed(2)}</span>
+                    </div>
+                    <p className="mt-2 font-bold text-ink">{hit.title}</p>
+                    <p className="mt-1 line-clamp-3 text-sm text-ink-soft">{hit.snippet}</p>
+                    <p className="mt-2 text-xs text-meta">
+                      by {hit.contributorName} · {languageName(hit.originalLanguage)}
+                    </p>
+                  </button>
                 </li>
               ))}
             </ul>

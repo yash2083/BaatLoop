@@ -192,7 +192,7 @@ export function MessageComposer({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-9 text-ink-soft"
+                className="h-10 text-ink-soft"
                 disabled={!suggestForMessageId}
                 onClick={() => {
                   if (!suggestForMessageId) return;
@@ -207,7 +207,7 @@ export function MessageComposer({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-9 text-ink-soft"
+                className="h-10 text-ink-soft"
                 onClick={() => {
                   setDictateResult(null);
                   setDictateOpen(true);
