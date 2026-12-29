@@ -2,8 +2,7 @@
 
 BaatLoop is an AI-powered multilingual family connection and memory platform built for the Sarvam Year-End Hackathon (*Call Family More* track). It integrates **in-app audio/video calling** (LiveKit SFU — **no PSTN/telephony required**), **AI Conversation Nudges**, **AI Call Companion**, **Voice Chains**, **Ask Grandma**, **Family Call Challenges**, and a transparent **Family Connection Score** right alongside the **Family Memory Engine**, **Ask BaatLoop**, **Family Quests**, **Conversations**, and **Three Generations**.
 
-> **Live app:** [baatloop.vercel.app](https://baatloop.vercel.app) · **API health:** [baatloop-api.onrender.com/health](https://baatloop-api.onrender.com/health)  
-> **Demo script:** [demo script.md](demo%20script.md) · **Audio sample:** [baatloop-bulbul-sample.wav](https://baatloop.vercel.app/demo-audio/baatloop-bulbul-sample.wav)
+> **Live app:** [baatloop.vercel.app](https://baatloop.vercel.app) · **API health:** [baatloop-api.onrender.com/health](https://baatloop-api.onrender.com/health)
 
 ## Demo login (for judges)
 
