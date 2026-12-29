@@ -171,7 +171,7 @@ function ModelLab() {
             <EmptyState
               icon={Lock}
               title="Developer access required"
-              description={friendlyError(models.error)}
+              description="Model Lab is restricted to allowlisted developer accounts."
               action={
                 <Button asChild>
                   <Link to="/app/home">Back to BaatLoop</Link>

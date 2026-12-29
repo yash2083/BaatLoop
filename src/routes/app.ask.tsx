@@ -108,7 +108,7 @@ function AskBaatLoopPage() {
   const docs = useQuery({ ...documentsQuery(circleId), enabled: Boolean(circleId) });
   const profile = useQuery(profileQuery());
   const readyDocs = (docs.data ?? []).filter((d) => d.status === "ready");
-  const sessionDetail = useQuery({ ...chatSessionQuery(activeSessionId), enabled: Boolean(activeSessionId) });
+  const sessionDetail = useQuery({ ...chatSessionQuery(activeSessionId), enabled: Boolean(activeSessionId), retry: false });
 
   useEffect(() => {
     if (!langInitialized && profile.data?.preferredSpokenLanguage) {
@@ -176,15 +176,30 @@ function AskBaatLoopPage() {
 
   const removeSession = useMutation({
     mutationFn: (sid: string) => service.deleteChatSession(sid),
-    onSuccess: async (_r, sid) => {
+    onMutate: async (sid: string) => {
+      await queryClient.cancelQueries({ queryKey: ["chat-session", sid] });
+      await queryClient.cancelQueries({ queryKey: ["chat-sessions", circleId] });
       queryClient.removeQueries({ queryKey: ["chat-session", sid] });
-      if (activeSessionId === sid) {
+      const prevList = queryClient.getQueryData<typeof sessions.data>(["chat-sessions", circleId]);
+      queryClient.setQueryData<typeof sessions.data>(["chat-sessions", circleId], (old) =>
+        old ? old.filter((s) => s.id !== sid) : old,
+      );
+      const wasActive = activeSessionId === sid;
+      if (wasActive) {
         setActiveSessionId("");
         setLocalMessages([]);
       }
+      return { wasActive, sid, prevList };
+    },
+    onSuccess: async (_r, sid) => {
+      queryClient.removeQueries({ queryKey: ["chat-session", sid] });
       await queryClient.invalidateQueries({ queryKey: ["chat-sessions", circleId] });
     },
-    onError: (err) => toast.error("Could not delete chat", { description: friendlyError(err) }),
+    onError: (err, _sid, ctx) => {
+      if (ctx?.prevList) queryClient.setQueryData(["chat-sessions", circleId], ctx.prevList);
+      if (ctx?.wasActive) setActiveSessionId(ctx.sid);
+      toast.error("Could not delete chat", { description: friendlyError(err) });
+    },
   });
 
   const sendText = useMutation({

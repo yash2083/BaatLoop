@@ -57,6 +57,10 @@ function AppNotFoundGuard() {
 
 function AppLayout() {
   const session = useSession();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!session) void navigate({ to: "/auth", search: { mode: "login" }, replace: true });
+  }, [session, navigate]);
   if (!session) return null;
   return (
     <AppShell>

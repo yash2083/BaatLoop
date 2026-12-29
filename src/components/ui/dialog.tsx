@@ -33,13 +33,12 @@ const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ className, children, onCloseAutoFocus, ...props }, ref) => {
-  const openerRef = React.useRef<HTMLElement | null>(null);
-  React.useEffect(() => {
+  // Capture the opener synchronously during render, BEFORE Radix FocusScope moves focus inside the dialog.
+  const [opener] = React.useState<HTMLElement | null>(() => {
+    if (typeof document === "undefined") return null;
     const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body) {
-      openerRef.current = active;
-    }
-  }, []);
+    return active instanceof HTMLElement && active !== document.body ? active : null;
+  });
 
   return (
     <DialogPortal>
@@ -48,9 +47,9 @@ const DialogContent = React.forwardRef<
         ref={ref}
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event);
-          if (!event.defaultPrevented && openerRef.current && openerRef.current.isConnected) {
+          if (!event.defaultPrevented && opener && opener.isConnected) {
             event.preventDefault();
-            openerRef.current.focus();
+            opener.focus();
           }
         }}
         className={cn(
@@ -60,7 +59,7 @@ const DialogContent = React.forwardRef<
         {...props}
       >
         {children}
-        <DialogPrimitive.Close className="absolute right-3 top-3 flex size-9 items-center justify-center rounded-md opacity-70 ring-offset-background cursor-pointer transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
+        <DialogPrimitive.Close className="absolute right-2.5 top-2.5 flex size-10 items-center justify-center rounded-md opacity-70 ring-offset-background cursor-pointer transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>
