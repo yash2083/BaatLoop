@@ -139,7 +139,7 @@ export const callRoomsQuery = (circleId: string) =>
     queryKey: ["call-rooms", circleId],
     queryFn: () => service.listCallRooms(circleId),
     refetchInterval: (q) =>
-      q.state.data?.some((r) => r.status === "ringing" || r.status === "active") ? 4000 : false,
+      q.state.data?.some((r) => r.status === "ringing" || r.status === "active") ? 4000 : 6000,
   });
 
 export const nudgesQuery = (circleId: string) =>

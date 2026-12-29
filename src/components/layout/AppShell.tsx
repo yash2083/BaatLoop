@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { DemoBadge } from "./DemoBadge";
 import { DesktopSidebar } from "./DesktopSidebar";
+import { IncomingCallBanner } from "./IncomingCallBanner";
 import { MobileBottomNav } from "./MobileBottomNav";
 import { TopBar } from "./TopBar";
 
@@ -18,6 +19,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
+      <IncomingCallBanner />
       <DesktopSidebar />
       <div className="lg:pl-[248px]">
         <div className={cn(immersive && "hidden lg:block")}>

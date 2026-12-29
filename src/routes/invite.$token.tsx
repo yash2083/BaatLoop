@@ -13,6 +13,10 @@ import { updateSession, useSession } from "@/features/session/session";
 import { friendlyError } from "@/lib/api/client";
 import { pageMeta } from "@/lib/seo";
 import { service } from "@/services";
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { LanguageSelect } from "@/components/feedback/LanguageSelect";
 
 export const Route = createFileRoute("/invite/$token")({
   ssr: false,
@@ -27,8 +31,18 @@ function InvitePage() {
   const session = useSession();
   const navigate = useNavigate();
   const preview = useQuery({ queryKey: ["invite-preview", token], queryFn: () => service.getInvitePreview(token) });
+  const needsSetup = Boolean(session) && !session?.onboarded;
+  const [name, setName] = useState(session?.displayName ?? "");
+  const [language, setLanguage] = useState("en-IN");
   const accept = useMutation({
-    mutationFn: () => service.acceptInvite(token),
+    mutationFn: async () => {
+      if (needsSetup) {
+        const profile = { displayName: name.trim(), interfaceLanguage: language, preferredSpokenLanguage: language };
+        await service.updateProfile(profile);
+        updateSession(profile);
+      }
+      return service.acceptInvite(token);
+    },
     onSuccess: (circle) => {
       updateSession({ onboarded: true, circleId: circle.id });
       toast.success(`Welcome to ${circle.name}`);
@@ -71,8 +85,22 @@ function InvitePage() {
               <FamilyAvatarGroup names={preview.data.memberNames} size="md" />
               <p className="text-sm text-muted-foreground">{preview.data.memberNames.join(", ")} are already here.</p>
             </div>
+            {needsSetup ? (
+              <div className="mt-6 space-y-4 text-left">
+                <div>
+                  <Label htmlFor="invite-name">What does your family call you?</Label>
+                  <Input id="invite-name" className="mt-1.5" value={name} onChange={(e) => setName(e.target.value)} />
+                </div>
+                <div>
+                  <Label htmlFor="invite-language">I prefer to speak and listen in</Label>
+                  <div className="mt-1.5">
+                    <LanguageSelect id="invite-language" value={language} onChange={setLanguage} />
+                  </div>
+                </div>
+              </div>
+            ) : null}
             {session ? (
-              <Button size="lg" className="mt-6 w-full" disabled={accept.isPending} onClick={() => accept.mutate()}>
+              <Button size="lg" className="mt-6 w-full" disabled={accept.isPending || (needsSetup && name.trim().length < 2)} onClick={() => accept.mutate()}>
                 {accept.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
                 Join {preview.data.circleName}
               </Button>

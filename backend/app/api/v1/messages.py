@@ -67,6 +67,7 @@ async def list_messages(
     response: Response,
     cursor: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
+    latest: bool = Query(default=False),
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[ConversationMessageOut]:
@@ -81,6 +82,11 @@ async def list_messages(
         anchor = await db.get(Message, cursor)
         if anchor is not None and anchor.conversation_id == conversation_id:
             stmt = stmt.where(Message.created_at > anchor.created_at)
+    elif latest:
+        # Newest page, returned oldest-first. TODO: add a "load older" control in the UI.
+        stmt = stmt.order_by(None).order_by(Message.created_at.desc(), Message.id.desc()).limit(limit)
+        newest = list((await db.execute(stmt)).scalars().all())
+        return [await serialize_message(db, m, viewer_id=user.id) for m in reversed(newest)]
     rows = list((await db.execute(stmt)).scalars().all())
     if len(rows) > limit:
         response.headers["X-Next-Cursor"] = rows[limit - 1].id

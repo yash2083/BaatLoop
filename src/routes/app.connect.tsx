@@ -396,8 +396,9 @@ function LiveMediaStage({
         </p>
       ) : (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div ref={remoteContainerRef} className="flex min-h-44 flex-col items-center justify-center gap-2 rounded-xl bg-surface-warm p-2 text-center text-sm text-muted-foreground">
-            {remoteCount === 0 ? "Waiting for family members to join…" : null}
+          <div className="flex min-h-44 flex-col items-center justify-center gap-2 rounded-xl bg-surface-warm p-2 text-center text-sm text-muted-foreground">
+            {remoteCount === 0 ? <p>Waiting for family members to join…</p> : null}
+            <div ref={remoteContainerRef} className="flex w-full flex-col gap-2" />
           </div>
           {room.callType !== "audio" ? (
             <div className="relative overflow-hidden rounded-xl bg-ink">

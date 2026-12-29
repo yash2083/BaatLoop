@@ -113,7 +113,7 @@ export const httpService: BaatLoopService = {
   addConversationParticipant: (conversationId, userId) =>
     apiRequest(`${V1}/conversations/${conversationId}/participants`, { method: "POST", body: { userId } }),
   listMessages: async (conversationId) => {
-    const rows = await apiRequest<ConversationMessage[]>(`${V1}/conversations/${conversationId}/messages`);
+    const rows = await apiRequest<ConversationMessage[]>(`${V1}/conversations/${conversationId}/messages?latest=true&limit=100`);
     return rows.map(hydrateMessageUrls);
   },
   toggleReaction: (messageId, reaction) =>
