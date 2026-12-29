@@ -157,3 +157,5 @@ pytest
 ```
 
 All automated tests mock Sarvam AI and LiveKit to preserve Indus credits. Visual desktop (`1440×900`), compact laptop (`1024×768`), tablet (`768×1024`), and mobile (`390×844`) checks passed with 0 console errors. Live 2-user WebRTC call streaming requires testing between two separate authenticated accounts.
+built for hackathon
+
