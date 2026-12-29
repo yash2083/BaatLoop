@@ -49,7 +49,11 @@ const DialogContent = React.forwardRef<
           onCloseAutoFocus?.(event);
           if (!event.defaultPrevented && opener && opener.isConnected) {
             event.preventDefault();
-            opener.focus();
+            const target = opener;
+            // Defer past Radix/aria-hidden unmount cleanup so focus isn't rejected onto document.body.
+            window.setTimeout(() => {
+              if (target.isConnected) target.focus();
+            }, 0);
           }
         }}
         className={cn(
