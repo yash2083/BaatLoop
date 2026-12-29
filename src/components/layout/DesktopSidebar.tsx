@@ -14,7 +14,7 @@ const activeClass = "bg-sidebar-accent text-sidebar-accent-foreground font-semib
 
 export function DesktopSidebar() {
   const session = useSession();
-  const { data: profile } = useQuery(profileQuery());
+  const { data: profile } = useQuery({ ...profileQuery(), enabled: Boolean(session) });
   const { circle } = useActiveCircle();
   const name = profile?.displayName || session?.displayName || "You";
   return (
@@ -62,7 +62,6 @@ export function DesktopSidebar() {
       <Link
         to="/app/settings"
         className="mt-2.5 flex shrink-0 items-center gap-3 rounded-xl bg-sidebar-accent p-2.5 focus-visible:outline-sidebar-ring"
-        aria-label={`Your profile: ${name}`}
       >
         <FamilyAvatar name={name} className="ring-sidebar-accent" />
         <span className="min-w-0">

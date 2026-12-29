@@ -917,13 +917,22 @@ function ConnectPage() {
               <Input
                 id="call-when"
                 type="datetime-local"
+                min={new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)}
                 className="mt-1.5"
                 value={scheduledFor}
                 onChange={(e) => setScheduledFor(e.target.value)}
               />
+              {scheduledFor && new Date(scheduledFor).getTime() < Date.now() - 120_000 ? (
+                <p className="mt-1 text-xs font-medium text-destructive" role="alert">
+                  Please choose a future date and time.
+                </p>
+              ) : null}
             </div>
             <DialogFooter>
-              <Button type="submit" disabled={createRoom.isPending}>
+              <Button
+                type="submit"
+                disabled={createRoom.isPending || Boolean(scheduledFor && new Date(scheduledFor).getTime() < Date.now() - 120_000)}
+              >
                 {createRoom.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
                 {scheduledFor ? "Schedule call" : "Create call room"}
               </Button>

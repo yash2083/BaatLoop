@@ -30,9 +30,15 @@ export const Route = createFileRoute("/auth")({
     if (typeof search["redirect_to"] === "string" && search["redirect_to"]) result.redirect_to = search["redirect_to"];
     return result;
   },
-  head: () => ({
-    meta: pageMeta("Sign in", "Sign in to BaatLoop or create an account to start your family circle."),
-  }),
+  head: ({ match }) => {
+    const isSignup = (match.search as AuthSearch | undefined)?.mode === "signup";
+    return {
+      meta: pageMeta(
+        isSignup ? "Create account" : "Sign in",
+        "Sign in to BaatLoop or create an account to start your family circle.",
+      ),
+    };
+  },
   component: AuthPage,
 });
 

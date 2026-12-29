@@ -107,7 +107,10 @@ async def test_cross_family_conv_private_companion_and_chat_lang(client) -> None
     c2 = await _circle_with(ac, "f2_o")
     f1_conv = (await ac.post(f"/api/v1/circles/{c1}/conversations", json={"title": "F1 Chat"}, headers=_h("f1_o"))).json()
 
-    # Cross-family sourceConversationId rejected in 3-Gen & Calls (A12).
+    # Cross-family sourceConversationId rejected in 3-Gen & Calls (A12); list_activities returns 200.
+    tg_list = await ac.get(f"/api/v1/circles/{c2}/three-generations", headers=_h("f2_o"))
+    assert tg_list.status_code == 200, tg_list.text
+    assert tg_list.json() == []
     tg_bad = await ac.post(
         f"/api/v1/circles/{c2}/three-generations",
         json={"question": "Sunday ritual?", "category": "family_traditions", "sourceConversationId": f1_conv["id"]},

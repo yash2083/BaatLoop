@@ -220,10 +220,6 @@ async def list_activities(
     db: AsyncSession = Depends(get_db),
 ) -> list[ThreeGenActivityOut]:
     await require_circle_member(db, circle_id, user.id)
-    if body.source_conversation_id:
-        src_conv = await db.get(Conversation, body.source_conversation_id)
-        if src_conv is None or src_conv.circle_id != circle_id:
-            raise ValidationAppError("Source conversation does not belong to this family circle.")
     prof = await db.get(Profile, user.id)
     viewer_lang = prof.preferred_spoken_language if prof else "en-IN"
     rows = (

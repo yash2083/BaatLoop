@@ -155,16 +155,6 @@ function SettingsPage() {
           <p className="mt-1.5 text-sm text-muted-foreground">Menus and buttons are currently in English.</p>
         </div>
         <div>
-          <Label htmlFor="set-outgoing">I usually speak in</Label>
-          <div className="mt-1.5">
-            <LanguageSelect
-              id="set-outgoing"
-              value={settings.defaultOutgoingLanguage}
-              onChange={(code) => set({ defaultOutgoingLanguage: code })}
-            />
-          </div>
-        </div>
-        <div>
           <Label htmlFor="set-style">Translation style</Label>
           <Select value={settings.translationStyle} onValueChange={(v) => set({ translationStyle: v as UserSettings["translationStyle"] })}>
             <SelectTrigger id="set-style" className="mt-1.5">

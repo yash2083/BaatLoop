@@ -1,7 +1,8 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { RouteError, RouteNotFound } from "@/components/feedback/RouteStates";
 import { AppShell } from "@/components/layout/AppShell";
-import { getSession, updateSession } from "@/features/session/session";
+import { getSession, updateSession, useSession } from "@/features/session/session";
 import { circlesQuery } from "@/services/queries";
 
 /**
@@ -20,7 +21,13 @@ export const Route = createFileRoute("/app")({
     }
     if (!session.onboarded) throw redirect({ to: "/onboarding" });
   },
-  loader: async ({ context }) => {
+  loader: async ({ context, location }) => {
+    if (!getSession()) {
+      throw redirect({
+        to: "/auth",
+        search: { mode: "login", redirect_to: `${location.pathname}${location.searchStr ?? ""}` },
+      });
+    }
     const circles = await context.queryClient.ensureQueryData(circlesQuery());
     const session = getSession();
     if (circles.length === 0) {
@@ -35,10 +42,22 @@ export const Route = createFileRoute("/app")({
   head: () => ({ meta: [{ name: "robots", content: "noindex" }] }),
   component: AppLayout,
   errorComponent: RouteError,
-  notFoundComponent: RouteNotFound,
+  notFoundComponent: AppNotFoundGuard,
 });
 
+function AppNotFoundGuard() {
+  const session = useSession();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!session) void navigate({ to: "/auth", search: { mode: "login" }, replace: true });
+  }, [session, navigate]);
+  if (!session) return null;
+  return <RouteNotFound />;
+}
+
 function AppLayout() {
+  const session = useSession();
+  if (!session) return null;
   return (
     <AppShell>
       <Outlet />

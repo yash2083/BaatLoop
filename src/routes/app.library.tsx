@@ -30,6 +30,7 @@ type Tab = (typeof TABS)[number]["value"];
 interface LibrarySearch {
   tab?: Tab;
   q?: string;
+  docId?: string;
 }
 
 export const Route = createFileRoute("/app/library")({
@@ -37,8 +38,10 @@ export const Route = createFileRoute("/app/library")({
     const result: LibrarySearch = {};
     const tab = search["tab"];
     const q = search["q"];
+    const docId = search["docId"];
     if (tab === "media" || tab === "moment") result.tab = tab;
     if (typeof q === "string" && q) result.q = q;
+    if (typeof docId === "string" && docId) result.docId = docId;
     return result;
   },
   loader: ({ context }) => context.queryClient.ensureQueryData(documentsQuery(getSession()?.circleId ?? "")),
@@ -49,12 +52,12 @@ export const Route = createFileRoute("/app/library")({
 });
 
 function LibraryPage() {
-  const { tab = "document", q = "" } = Route.useSearch();
+  const { tab = "document", q = "", docId } = Route.useSearch();
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const { circleId } = useActiveCircle();
   const { data: documents } = useSuspenseQuery(documentsQuery(circleId));
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(docId ?? null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const open: FamilyDocument | null = documents.find((d) => d.id === openId) ?? null;
 
@@ -67,7 +70,7 @@ function LibraryPage() {
     onError: (error) => {
       const msg = friendlyError(error);
       toast.error("Upload didn't finish", {
-        description: `${msg} Supported: PDF, DOCX, TXT, PNG, JPG, or TIFF (up to 15 MB).`,
+        description: `${msg} Supported: PDF, DOCX, TXT, PNG, JPG, WebP, or TIFF (up to 15 MB).`,
       });
     },
   });
@@ -95,7 +98,7 @@ function LibraryPage() {
       <input
         ref={fileRef}
         type="file"
-        accept=".pdf,.txt,.doc,.docx,image/*"
+        accept=".pdf,.txt,.docx,image/jpeg,image/png,image/tiff,image/webp"
         className="sr-only"
         tabIndex={-1}
         aria-hidden="true"

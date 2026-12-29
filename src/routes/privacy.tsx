@@ -6,7 +6,7 @@ import { pageMeta } from "@/lib/seo";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
-    meta: pageMeta("Privacy & Data — BaatLoop", "How BaatLoop handles family messages, calls, memories, and AI processing."),
+    meta: pageMeta("Privacy & Data", "How BaatLoop handles family messages, calls, memories, and AI processing."),
   }),
   component: PrivacyPage,
 });

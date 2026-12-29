@@ -17,17 +17,17 @@ import { profileQuery } from "@/services/queries";
 export function UserMenu() {
   const session = useSession();
   const queryClient = useQueryClient();
-  const { data: profile } = useQuery(profileQuery());
+  const { data: profile } = useQuery({ ...profileQuery(), enabled: Boolean(session) });
   const { canAdmin } = useActiveCircle();
   const navigate = useNavigate();
   const name = profile?.displayName || session?.displayName || "You";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="Your account"
         className="flex size-11 cursor-pointer items-center justify-center rounded-full"
       >
         <FamilyAvatar name={name} />
+        <span className="sr-only">Your account</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuLabel>

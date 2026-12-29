@@ -90,7 +90,7 @@ export const Route = createFileRoute("/app/home")({
 
 function HomePage() {
   const session = useSession();
-  const { circleId, circle, circles } = useActiveCircle();
+  const { circleId, circle, circles, canAdmin } = useActiveCircle();
   const { data: profile } = useSuspenseQuery(profileQuery());
   const { data: members } = useSuspenseQuery(membersQuery(circleId));
   const { data: conversations } = useSuspenseQuery(conversationsQuery(circleId));
@@ -710,16 +710,18 @@ function HomePage() {
             </Button>
           </section>
 
-          <section className="rounded-2xl bg-sage-soft p-4 sm:p-5" aria-labelledby="invite-title">
-            <h2 id="invite-title" className="text-lg font-bold text-ink">
-              Invite someone
-            </h2>
-            <p className="mt-1 text-ink">Is a grandparent, cousin or aunt missing from the circle?</p>
-            <Button className="mt-4 w-full" variant="outline" onClick={() => setInviteOpen(true)}>
-              <UserPlus aria-hidden="true" />
-              Invite family
-            </Button>
-          </section>
+          {canAdmin ? (
+            <section className="rounded-2xl bg-sage-soft p-4 sm:p-5" aria-labelledby="invite-title">
+              <h2 id="invite-title" className="text-lg font-bold text-ink">
+                Invite someone
+              </h2>
+              <p className="mt-1 text-ink">Is a grandparent, cousin or aunt missing from the circle?</p>
+              <Button className="mt-4 w-full" variant="outline" onClick={() => setInviteOpen(true)}>
+                <UserPlus aria-hidden="true" />
+                Invite family
+              </Button>
+            </section>
+          ) : null}
 
           <section className="card-surface p-4 sm:p-5" aria-labelledby="recap-title">
             <h2 id="recap-title" className="flex items-center gap-2 text-lg font-bold text-ink">

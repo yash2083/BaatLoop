@@ -220,7 +220,7 @@ function Onboarding() {
                     onChange={(e) => setCircleName(e.target.value)}
                     placeholder="e.g. The Rao Family"
                   />
-                  <p className="mt-1.5 text-sm text-muted-foreground">You can add a photo for the circle later.</p>
+                  <p className="mt-1.5 text-sm text-muted-foreground">You can rename this anytime in Circle admin.</p>
                 </div>
               ) : (
                 <div>

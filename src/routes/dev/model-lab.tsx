@@ -3,7 +3,6 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ArrowLeft, CircleCheck, Loader2, Lock, Play, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/feedback/EmptyState";
-import { ErrorState } from "@/components/feedback/ErrorState";
 import { RouteError } from "@/components/feedback/RouteStates";
 import { PageSkeleton } from "@/components/feedback/SkeletonCard";
 import { StatusBadge } from "@/components/feedback/StatusBadge";
@@ -86,8 +85,8 @@ interface Run {
 function ModelLab() {
   const { canAdmin } = useActiveCircle();
   const queryClient = useQueryClient();
-  const models = useQuery(modelsQuery());
-  const usage = useQuery({ ...usageQuery(), enabled: canAdmin });
+  const models = useQuery({ ...modelsQuery(), retry: false });
+  const usage = useQuery({ ...usageQuery(), enabled: canAdmin, retry: false });
   const [type, setType] = useState<ModelType>("chat");
   const [testId, setTestId] = useState(TEST_CASES.chat[0]?.id ?? "");
   const [input, setInput] = useState(TEST_CASES.chat[0]?.input ?? "");
@@ -157,7 +156,7 @@ function ModelLab() {
         </div>
         <h1 className="mt-3 text-3xl font-extrabold text-ink">Sarvam Model Lab</h1>
         <p className="mt-1 max-w-2xl text-muted-foreground">
-          Compare models on synthetic test prompts. For developers and circle admins only — not part of the family app.
+          Compare models on synthetic test prompts. For developers only — not part of the family app.
         </p>
         {DEMO_MODE ? (
           <p className="mt-4 flex items-start gap-2 rounded-xl border border-ochre bg-ochre-soft p-3.5 text-sm text-ink" role="note">
@@ -167,7 +166,20 @@ function ModelLab() {
         ) : null}
 
         {models.isLoading ? <div className="mt-6"><PageSkeleton cards={2} /></div> : null}
-        {models.isError ? <div className="mt-6"><ErrorState error={models.error} onRetry={() => void models.refetch()} /></div> : null}
+        {models.isError ? (
+          <div className="mt-6">
+            <EmptyState
+              icon={Lock}
+              title="Developer access required"
+              description={friendlyError(models.error)}
+              action={
+                <Button asChild>
+                  <Link to="/app/home">Back to BaatLoop</Link>
+                </Button>
+              }
+            />
+          </div>
+        ) : null}
 
         {usage.data ? (
           <section className="card-surface mt-6 p-4 sm:p-5" aria-labelledby="lab-usage">

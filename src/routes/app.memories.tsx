@@ -105,8 +105,15 @@ function MemoriesPage() {
   const [visibility, setVisibility] = useState<MemoryVisibility>("circle");
   const [permittedIds, setPermittedIds] = useState<string[]>([]);
   const [origLang, setOrigLang] = useState("en-IN");
+  const [origLangInit, setOrigLangInit] = useState(false);
 
   const profileQ = useQuery(profileQuery());
+  useEffect(() => {
+    if (!origLangInit && profileQ.data?.preferredSpokenLanguage) {
+      setOrigLang(profileQ.data.preferredSpokenLanguage);
+      setOrigLangInit(true);
+    }
+  }, [origLangInit, profileQ.data?.preferredSpokenLanguage]);
   const membersQ = useQuery({ ...membersQuery(circleId), enabled: Boolean(circleId) });
   const myUserId = profileQ.data?.id ?? "";
   const myMember = (membersQ.data ?? []).find((m) => m.id === myUserId);
@@ -298,7 +305,7 @@ function MemoriesPage() {
             name="search"
             type="search"
             aria-label="Search family memories semantically"
-            placeholder="Search memories in any language…"
+            placeholder="Search memories…"
             className="pl-10"
             value={searchQ}
             onChange={(e) => {
@@ -360,7 +367,9 @@ function MemoriesPage() {
                       <span className="tabular ml-auto text-[11px] text-meta">score {hit.score.toFixed(2)}</span>
                     </div>
                     <p className="mt-2 font-bold text-ink">{hit.title}</p>
-                    <p className="mt-1 line-clamp-3 text-sm text-ink-soft">{hit.snippet}</p>
+                    {hit.snippet.trim().toLowerCase() !== hit.title.trim().toLowerCase() ? (
+                      <p className="mt-1 line-clamp-3 text-sm text-ink-soft">{hit.snippet}</p>
+                    ) : null}
                     <p className="mt-2 text-xs text-meta">
                       by {hit.contributorName} · {languageName(hit.originalLanguage)}
                     </p>
@@ -608,7 +617,7 @@ function MemoriesPage() {
           >
             <DialogHeader>
               <DialogTitle>Add a Family Memory</DialogTitle>
-              <DialogDescription>Saved memories are indexed with EmbeddingGemma 2 so everyone permitted can find them via Ask BaatLoop.</DialogDescription>
+              <DialogDescription>Saved memories are searchable in every language through Ask BaatLoop.</DialogDescription>
             </DialogHeader>
             <div>
               <Label htmlFor="mem-title">Title</Label>

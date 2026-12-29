@@ -353,7 +353,7 @@ function QuestsPage() {
         <EmptyState
           icon={Compass}
           title="Start your first Family Quest"
-          description="Generate a contextual quest with Sarvam 105B or create your own bonding activity."
+          description="Generate a family quest tailored to your circle or create your own bonding activity."
           action={
             <Button onClick={() => generate.mutate()} disabled={generate.isPending}>
               <Sparkles aria-hidden="true" />

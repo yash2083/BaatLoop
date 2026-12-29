@@ -24,7 +24,7 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       ...pageMeta(
-        "BaatLoop — Discover a reason to connect. Keep every story alive.",
+        "Discover a reason to connect",
         "AI-powered multilingual family connection platform with in-app audio/video calls, Conversation Nudges, Voice Chains, Ask Grandma, Family Memories, Call Challenges, and Three Generations.",
       ).filter((m) => !("name" in m && m.name === "twitter:card")),
       { property: "og:image", content: "https://baatloop.vercel.app/og.png" },

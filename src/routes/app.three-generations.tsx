@@ -7,6 +7,7 @@ import { AudioPlayer } from "@/components/conversation/AudioPlayer";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { ErrorState } from "@/components/feedback/ErrorState";
 import { RouteError, RoutePending } from "@/components/feedback/RouteStates";
 import { StatusBadge } from "@/components/feedback/StatusBadge";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -197,7 +198,9 @@ function ThreeGenerationsPage() {
         }
       />
 
-      {activities.length === 0 ? (
+      {list.isError ? (
+        <ErrorState error={list.error} onRetry={() => void list.refetch()} />
+      ) : activities.length === 0 ? (
         <EmptyState
           icon={Sparkles}
           title="Ask one question across generations"

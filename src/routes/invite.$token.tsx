@@ -83,7 +83,9 @@ function InvitePage() {
             <h1 className="mt-1 text-3xl font-extrabold text-ink">{preview.data.circleName}</h1>
             <div className="mt-4 flex flex-col items-center gap-2">
               <FamilyAvatarGroup names={preview.data.memberNames} size="md" />
-              <p className="text-sm text-muted-foreground">{preview.data.memberNames.join(", ")} are already here.</p>
+              <p className="text-sm text-muted-foreground">
+                {preview.data.memberNames.join(", ")} {preview.data.memberNames.length === 1 ? "is" : "are"} already here.
+              </p>
             </div>
             {needsSetup ? (
               <div className="mt-6 space-y-4 text-left">

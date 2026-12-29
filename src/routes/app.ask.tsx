@@ -177,6 +177,7 @@ function AskBaatLoopPage() {
   const removeSession = useMutation({
     mutationFn: (sid: string) => service.deleteChatSession(sid),
     onSuccess: async (_r, sid) => {
+      queryClient.removeQueries({ queryKey: ["chat-session", sid] });
       if (activeSessionId === sid) {
         setActiveSessionId("");
         setLocalMessages([]);
@@ -377,7 +378,7 @@ function AskBaatLoopPage() {
               <Button
                 variant="ghost"
                 size="icon"
-                className="size-8 shrink-0 opacity-70 hover:opacity-100"
+                className="size-10 shrink-0 opacity-70 hover:opacity-100"
                 aria-label={`Delete chat ${s.title}`}
                 onClick={() => setDeleteSessionTarget({ id: s.id, title: s.title })}
               >
@@ -419,7 +420,7 @@ function AskBaatLoopPage() {
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
             <Select value={language} onValueChange={setLanguage}>
-              <SelectTrigger className="h-9 w-full bg-background text-xs sm:w-32" aria-label="Response language">
+              <SelectTrigger className="h-10 w-full bg-background text-xs sm:w-32" aria-label="Response language">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -438,7 +439,7 @@ function AskBaatLoopPage() {
                 setLocalMessages([]);
               }}
             >
-              <SelectTrigger className="h-9 w-full bg-background text-xs sm:w-44" aria-label="Memory scope">
+              <SelectTrigger className="h-10 w-full bg-background text-xs sm:w-44" aria-label="Memory scope">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -596,7 +597,11 @@ function AskBaatLoopPage() {
                         <Link
                           key={c.chunkId}
                           to={c.documentId && !c.memoryId ? "/app/library" : "/app/memories"}
-                          {...(c.memoryId ? { search: { memoryId: c.memoryId } } : {})}
+                          {...(c.documentId && !c.memoryId
+                            ? { search: { docId: c.documentId } }
+                            : c.memoryId
+                              ? { search: { memoryId: c.memoryId } }
+                              : {})}
                           className="rounded-lg border border-border bg-background p-2.5 text-xs transition-colors hover:border-terracotta"
                         >
                           <p className="flex items-center gap-1.5 font-bold text-ink">
@@ -665,7 +670,7 @@ function AskBaatLoopPage() {
 
         {/* Composer */}
         <form onSubmit={handleSubmit} className="card-surface sticky bottom-[68px] flex w-full min-w-0 items-center gap-1 p-2 sm:gap-2 sm:p-2.5 lg:bottom-4">
-          <Button asChild variant="ghost" size="icon" className="size-9 shrink-0 sm:size-10" aria-label="Upload family document">
+          <Button asChild variant="ghost" size="icon" className="size-10 shrink-0" aria-label="Upload family document">
             <Link to="/app/library">
               <Paperclip aria-hidden="true" />
             </Link>
@@ -674,7 +679,7 @@ function AskBaatLoopPage() {
             type="button"
             variant={recording ? "destructive" : "outline"}
             size="icon"
-            className="size-9 shrink-0 sm:size-10"
+            className="size-10 shrink-0"
             aria-label={recording ? "Stop recording" : "Ask by voice"}
             onClick={() => void toggleRecording()}
           >
@@ -684,7 +689,7 @@ function AskBaatLoopPage() {
             type="button"
             variant="ghost"
             size="icon"
-            className={cn("size-9 shrink-0 sm:size-10", speakReply && "bg-sage-soft text-sage-deep")}
+            className={cn("size-10 shrink-0", speakReply && "bg-sage-soft text-sage-deep")}
             aria-label={speakReply ? "Spoken reply enabled" : "Enable spoken reply"}
             aria-pressed={speakReply}
             onClick={() => setSpeakReply((v) => !v)}
@@ -710,7 +715,7 @@ function AskBaatLoopPage() {
             type="submit"
             size="sm"
             aria-label="Send question"
-            className="h-9 shrink-0 px-3 sm:h-10 sm:px-4"
+            className="h-10 shrink-0 px-3 sm:px-4"
             disabled={!input.trim() || sendText.isPending || !circleId}
           >
             <Send aria-hidden="true" />

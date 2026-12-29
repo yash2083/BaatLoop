@@ -73,7 +73,7 @@ export function RelayAssistBar({
           type="button"
           variant="outline"
           size="sm"
-          className="h-9 bg-card"
+          className="h-10 bg-card"
           disabled={fetchFollowUps.isPending}
           onClick={() => fetchFollowUps.mutate()}
         >
@@ -84,14 +84,14 @@ export function RelayAssistBar({
           type="button"
           variant="outline"
           size="sm"
-          className="h-9 bg-card"
+          className="h-10 bg-card"
           disabled={fetchPass.isPending}
           onClick={() => fetchPass.mutate()}
         >
           {fetchPass.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
           Pass the Conversation
         </Button>
-        <Button type="button" variant="ghost" size="sm" className="h-9 text-ink-soft hover:text-ink" onClick={onStartThreeGen}>
+        <Button type="button" variant="ghost" size="sm" className="h-10 text-ink-soft hover:text-ink" onClick={onStartThreeGen}>
           <Users aria-hidden="true" />
           Turn into 3 Generations
         </Button>
