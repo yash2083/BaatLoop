@@ -75,8 +75,51 @@ function ConversationPage() {
   const { data: allMembers } = useSuspenseQuery(membersQuery(conversation?.circleId ?? ""));
   const [replyTo, setReplyTo] = useState<ConversationMessage | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [olderMessages, setOlderMessages] = useState<ConversationMessage[]>([]);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [hasMoreOlder, setHasMoreOlder] = useState(true);
   const endRef = useRef<HTMLDivElement | null>(null);
-  const count = messages.length;
+  const allShownMessages =
+    olderMessages.length > 0
+      ? [
+          ...olderMessages.filter((o) => !messages.some((m) => m.id === o.id)),
+          ...messages,
+        ]
+      : messages;
+  const count = allShownMessages.length;
+
+  useEffect(() => {
+    setOlderMessages([]);
+    setHasMoreOlder(messages.length >= 100);
+  }, [id, messages.length]);
+
+  const loadOlder = async () => {
+    const first = allShownMessages[0];
+    if (!first) return;
+    setLoadingOlder(true);
+    try {
+      const batch = await service.listMessages(id, { before: first.id });
+      if (batch.length === 0) {
+        setHasMoreOlder(false);
+      } else {
+        setOlderMessages((prev) => [...batch, ...prev]);
+        if (batch.length < 50) setHasMoreOlder(false);
+      }
+    } catch (err) {
+      toast.error("Could not load older messages", { description: friendlyError(err) });
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+
+  // Record thread as read locally so unread badge clears immediately after opening.
+  useEffect(() => {
+    if (typeof window === "undefined" || messages.length === 0) return;
+    const latest = messages[messages.length - 1];
+    if (latest) {
+      window.localStorage.setItem(`baatloop.read.${profile.id}.${id}`, latest.createdAt);
+    }
+  }, [id, messages, profile.id]);
 
   const startThreeGen = useMutation({
     mutationFn: () =>
@@ -101,6 +144,8 @@ function ConversationPage() {
 
   if (!conversation) return <RouteNotFound />;
 
+  const myMember = allMembers.find((m) => m.isYou);
+  const isAdmin = myMember?.role === "owner" || myMember?.role === "admin";
   const members = allMembers.filter((m) => conversation.memberIds.includes(m.id));
   const others = members.filter((m) => !m.isYou).map((m) => m.displayName);
   const lastFromOther = [...messages].reverse().find((m) => m.sender.id !== profile.id) ?? null;
@@ -122,7 +167,7 @@ function ConversationPage() {
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-bold text-ink">{conversation.title}</h1>
             <p className="truncate text-xs text-meta">
-              {others.length > 0 ? `You, ${others.join(", ")}` : "Just you so far"}
+              {others.length > 0 ? `You, ${others.join(", ")}` : "Visible to your family circle"}
             </p>
           </div>
           <DropdownMenu>
@@ -157,20 +202,30 @@ function ConversationPage() {
               Sample conversation. Audio is silent and new messages get sample transcripts and translations.
             </p>
           ) : null}
-          {messages.length === 0 ? (
+          {allShownMessages.length === 0 ? (
             <EmptyState
               icon={Mic}
               title="Send the first voice note"
               description="Say hello in the language you love. Everyone can read it in theirs."
             />
           ) : (
-            <MessageThread
-              messages={messages}
-              viewerId={profile.id}
-              viewerLanguage={profile.preferredSpokenLanguage}
-              playbackSpeed={settings.playbackSpeed}
-              onReply={setReplyTo}
-            />
+            <>
+              {hasMoreOlder ? (
+                <div className="mb-3 flex justify-center">
+                  <Button variant="outline" size="sm" disabled={loadingOlder} onClick={() => void loadOlder()}>
+                    {loadingOlder ? "Loading…" : "Load older messages"}
+                  </Button>
+                </div>
+              ) : null}
+              <MessageThread
+                messages={allShownMessages}
+                viewerId={profile.id}
+                viewerLanguage={profile.preferredSpokenLanguage}
+                isAdmin={isAdmin}
+                playbackSpeed={settings.playbackSpeed}
+                onReply={setReplyTo}
+              />
+            </>
           )}
           <div ref={endRef} className="h-2" />
         </div>

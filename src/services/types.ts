@@ -72,6 +72,7 @@ export interface VoiceUpload {
   blob: Blob;
   durationSec: number;
   caption?: string;
+  idempotencyKey?: string;
 }
 
 /**
@@ -112,10 +113,16 @@ export interface BaatLoopService {
   getConversation(conversationId: string): Promise<Conversation | null>;
   suggestFollowUps(conversationId: string): Promise<FollowUpSuggestion>;
   suggestPassMember(conversationId: string): Promise<PassSuggestion>;
-  addConversationParticipant(conversationId: string, userId: string): Promise<Conversation>;
-  listMessages(conversationId: string): Promise<ConversationMessage[]>;
+  addConversationParticipant(conversationId: string, userId: string, note?: string): Promise<Conversation>;
+  listMessages(conversationId: string, opts?: { before?: string }): Promise<ConversationMessage[]>;
+  deleteMessage(messageId: string): Promise<void>;
   toggleReaction(messageId: string, reaction: string): Promise<MessageReaction[]>;
-  sendTextMessage(conversationId: string, text: string, attachmentName?: string): Promise<ConversationMessage>;
+  sendTextMessage(
+    conversationId: string,
+    text: string,
+    attachmentName?: string,
+    replyToMessageId?: string,
+  ): Promise<ConversationMessage>;
   sendVoiceMessage(
     conversationId: string,
     upload: VoiceUpload,

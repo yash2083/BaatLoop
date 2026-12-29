@@ -74,19 +74,24 @@ async def _serialize_conversation(db: AsyncSession, conv: Conversation, viewer_i
         }
     )
 
-    last = (
+    # Keep unanswered state across system messages (e.g. "Conversation passed to ...")
+    last_user_msg = (
         await db.execute(
             select(Message, Profile)
             .join(Profile, Profile.id == Message.sender_id)
-            .where(Message.conversation_id == conv.id, Message.deleted_at.is_(None))
+            .where(
+                Message.conversation_id == conv.id,
+                Message.deleted_at.is_(None),
+                Message.message_type != "system",
+            )
             .order_by(Message.created_at.desc())
             .limit(1)
         )
     ).first()
     last_out: LastMessageOut | None = None
     unanswered = False
-    if last is not None:
-        m, prof = last
+    if last_user_msg is not None:
+        m, prof = last_user_msg
         snippet = (
             f"Voice message · {m.duration_sec or 0}s"
             if m.message_type == "voice"
@@ -98,7 +103,7 @@ async def _serialize_conversation(db: AsyncSession, conv: Conversation, viewer_i
             type="voice" if m.message_type == "voice" else "text",
             created_at=m.created_at.isoformat(),
         )
-        unanswered = m.sender_id != viewer_id and m.message_type != "system"
+        unanswered = m.sender_id != viewer_id
 
     return ConversationOut(
         id=conv.id,
@@ -448,12 +453,20 @@ async def add_conversation_participant(
 
     conv.conversation_type = "relay"
     conv.updated_at = utcnow()
+    note_clean = body.note.strip() if body.note and body.note.strip() else ""
+    pass_text = (
+        f"Conversation passed to {prof.display_name or 'a family member'} — “{note_clean}”"
+        if note_clean
+        else f"Conversation passed to {prof.display_name or 'a family member'} — welcome in!"
+    )
     db.add(
         Message(
             conversation_id=conv.id,
             sender_id=user.id,
             message_type="system",
-            text_body=f"Conversation passed to {prof.display_name or 'a family member'} — welcome in!",
+            text_body=pass_text,
+            chain_note=note_clean or None,
+            addressed_to_user_id=fm.user_id,
             processing_status="ready",
         )
     )

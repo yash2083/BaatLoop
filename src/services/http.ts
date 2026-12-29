@@ -110,33 +110,57 @@ export const httpService: BaatLoopService = {
   suggestFollowUps: (conversationId) => apiRequest(`${V1}/conversations/${conversationId}/follow-ups`, { method: "POST" }),
   suggestPassMember: (conversationId) =>
     apiRequest(`${V1}/conversations/${conversationId}/pass-suggestion`, { method: "POST" }),
-  addConversationParticipant: (conversationId, userId) =>
-    apiRequest(`${V1}/conversations/${conversationId}/participants`, { method: "POST", body: { userId } }),
-  listMessages: async (conversationId) => {
-    const rows = await apiRequest<ConversationMessage[]>(`${V1}/conversations/${conversationId}/messages?latest=true&limit=100`);
+  addConversationParticipant: (conversationId, userId, note) =>
+    apiRequest(`${V1}/conversations/${conversationId}/participants`, {
+      method: "POST",
+      body: { userId, ...(note ? { note } : {}) },
+    }),
+  listMessages: async (conversationId, opts) => {
+    const qs = opts?.before
+      ? `?before=${encodeURIComponent(opts.before)}&limit=50`
+      : `?latest=true&limit=100`;
+    const rows = await apiRequest<ConversationMessage[]>(`${V1}/conversations/${conversationId}/messages${qs}`);
     return rows.map(hydrateMessageUrls);
   },
+  deleteMessage: (messageId) => apiRequest(`${V1}/messages/${messageId}`, { method: "DELETE" }),
   toggleReaction: (messageId, reaction) =>
     apiRequest(`${V1}/messages/${messageId}/reactions`, { method: "POST", body: { reaction } }),
-  sendTextMessage: async (conversationId, text, attachmentName) => {
+  sendTextMessage: async (conversationId, text, attachmentName, replyToMessageId) => {
     const msg = await apiRequest<ConversationMessage>(`${V1}/conversations/${conversationId}/messages/text`, {
       method: "POST",
       headers: { "Idempotency-Key": newIdempotencyKey() },
-      body: { text, attachmentName: attachmentName ?? null },
+      body: {
+        text,
+        attachmentName: attachmentName ?? null,
+        ...(replyToMessageId ? { replyToMessageId } : {}),
+      },
     });
     return hydrateMessageUrls(msg);
   },
   sendVoiceMessage: async (conversationId, upload, onProgress) => {
+    const mime = (upload.blob.type || "audio/webm").split(";")[0]?.trim().toLowerCase() ?? "audio/webm";
+    const ext =
+      mime === "audio/mp4" || mime === "audio/m4a"
+        ? "m4a"
+        : mime === "audio/ogg"
+          ? "ogg"
+          : mime === "audio/mpeg" || mime === "audio/mp3"
+            ? "mp3"
+            : mime === "audio/wav" || mime === "audio/x-wav"
+              ? "wav"
+              : mime === "audio/aac"
+                ? "aac"
+                : "webm";
     const form = new FormData();
-    form.append("audio", upload.blob, "voice-message.webm");
-    form.append("durationSec", String(Math.round(upload.durationSec)));
+    form.append("audio", upload.blob, `voice-message.${ext}`);
+    form.append("durationSec", String(Math.min(180, Math.round(upload.durationSec))));
     if (upload.caption) form.append("caption", upload.caption);
     const msg = await apiUpload<ConversationMessage>(
       `${V1}/conversations/${conversationId}/messages/voice`,
       form,
       onProgress,
       undefined,
-      { "Idempotency-Key": newIdempotencyKey() },
+      { "Idempotency-Key": upload.idempotencyKey || newIdempotencyKey() },
     );
     return hydrateMessageUrls(msg);
   },

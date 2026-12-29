@@ -10,6 +10,7 @@ from app.core.errors import CreditExhaustedError, ProviderError, ValidationAppEr
 from app.db.base import utcnow
 from app.db.session import get_db
 from app.models.entities import (
+    ConversationMember,
     Message,
     MessageAudioVariant,
     MessageReaction,
@@ -61,11 +62,45 @@ def get_dictate_service() -> DictateService:
     return DictateService()
 
 
+def _looks_like_audio(data: bytes) -> bool:
+    if len(data) < 12:
+        return False
+    head = data[:16]
+    if head.startswith(b"\x1a\x45\xdf\xa3"):  # WebM / Matroska
+        return True
+    if head.startswith(b"OggS"):  # Ogg Opus / Vorbis
+        return True
+    if head.startswith(b"RIFF") and head[8:12] == b"WAVE":  # WAV
+        return True
+    if head.startswith(b"ID3") or (head[0] == 0xFF and (head[1] & 0xE0) == 0xE0):  # MP3 / AAC ADTS
+        return True
+    if b"ftyp" in head[:12]:  # MP4 / M4A
+        return True
+    if head.startswith(b"fLaC"):
+        return True
+    return False
+
+
+def _audio_ext_for_type(content_type: str) -> str:
+    return {
+        "audio/mp4": "m4a",
+        "audio/m4a": "m4a",
+        "audio/ogg": "ogg",
+        "audio/mpeg": "mp3",
+        "audio/mp3": "mp3",
+        "audio/wav": "wav",
+        "audio/x-wav": "wav",
+        "audio/aac": "aac",
+        "audio/webm": "webm",
+    }.get(content_type, "webm")
+
+
 @router.get("/conversations/{conversation_id}/messages", response_model=list[ConversationMessageOut])
 async def list_messages(
     conversation_id: str,
     response: Response,
     cursor: str | None = Query(default=None),
+    before: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
     latest: bool = Query(default=False),
     user: AuthUser = Depends(get_current_user),
@@ -78,14 +113,31 @@ async def list_messages(
         .order_by(Message.created_at.asc(), Message.id.asc())
         .limit(limit + 1)
     )
+    if before:
+        anchor = await db.get(Message, before)
+        if anchor is not None and anchor.conversation_id == conversation_id:
+            b_stmt = (
+                select(Message)
+                .where(
+                    Message.conversation_id == conversation_id,
+                    Message.deleted_at.is_(None),
+                    Message.created_at < anchor.created_at,
+                )
+                .order_by(Message.created_at.desc(), Message.id.desc())
+                .limit(limit)
+            )
+            older = list((await db.execute(b_stmt)).scalars().all())
+            return [await serialize_message(db, m, viewer_id=user.id) for m in reversed(older)]
     if cursor:
         anchor = await db.get(Message, cursor)
         if anchor is not None and anchor.conversation_id == conversation_id:
             stmt = stmt.where(Message.created_at > anchor.created_at)
     elif latest:
-        # Newest page, returned oldest-first. TODO: add a "load older" control in the UI.
-        stmt = stmt.order_by(None).order_by(Message.created_at.desc(), Message.id.desc()).limit(limit)
+        stmt = stmt.order_by(None).order_by(Message.created_at.desc(), Message.id.desc()).limit(limit + 1)
         newest = list((await db.execute(stmt)).scalars().all())
+        if len(newest) > limit:
+            response.headers["X-Has-Older"] = "true"
+            newest = newest[:limit]
         return [await serialize_message(db, m, viewer_id=user.id) for m in reversed(newest)]
     rows = list((await db.execute(stmt)).scalars().all())
     if len(rows) > limit:
@@ -103,6 +155,7 @@ async def send_text_message(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     settings: Settings = Depends(get_settings),
+    pipeline: MessageProcessingService = Depends(get_pipeline_service),
 ) -> ConversationMessageOut:
     conv, _ = await require_conversation_member(db, conversation_id, user.id)
     if idempotency_key:
@@ -118,6 +171,12 @@ async def send_text_message(
         if existing is not None:
             return await serialize_message(db, existing)
 
+    reply_id: str | None = None
+    if body.reply_to_message_id:
+        target_msg = await db.get(Message, body.reply_to_message_id)
+        if target_msg is not None and target_msg.conversation_id == conversation_id:
+            reply_id = target_msg.id
+
     prof = await db.get(Profile, user.id)
     msg = Message(
         conversation_id=conversation_id,
@@ -128,11 +187,16 @@ async def send_text_message(
         source_language=prof.preferred_spoken_language if prof else "en-IN",
         processing_status="ready",
         idempotency_key=idempotency_key,
+        reply_to_message_id=reply_id,
     )
     db.add(msg)
+    if await db.get(ConversationMember, (conversation_id, user.id)) is None:
+        db.add(ConversationMember(conversation_id=conversation_id, user_id=user.id))
     conv.updated_at = utcnow()
     await db.commit()
     await db.refresh(msg)
+    if settings.sarvam_configured:
+        background_tasks.add_task(pipeline.process_text_message, msg.id)
     if settings.whatsapp_configured:
         from app.db.session import get_session_factory
         from app.models.entities import Conversation as ConvModel
@@ -188,6 +252,8 @@ async def send_voice_message(
         raise ValidationAppError("Audio file is empty.")
     if len(data) > max_bytes:
         raise ValidationAppError(f"Audio exceeds maximum size of {settings.max_audio_upload_mb} MB.")
+    if not _looks_like_audio(data):
+        raise ValidationAppError("Uploaded file does not appear to be a valid audio recording.")
 
     prof = await db.get(Profile, user.id)
     msg = Message(
@@ -201,9 +267,12 @@ async def send_voice_message(
         idempotency_key=idempotency_key,
     )
     db.add(msg)
+    if await db.get(ConversationMember, (conversation_id, user.id)) is None:
+        db.add(ConversationMember(conversation_id=conversation_id, user_id=user.id))
     await db.flush()
 
-    key = storage_service.build_key(conv.circle_id, msg.id, audio.filename or "voice-message.webm")
+    ext = _audio_ext_for_type(content_type)
+    key = storage_service.build_key(conv.circle_id, msg.id, f"voice-message.{ext}")
     await storage_service.put_bytes("message-audio", key, data, content_type)
     msg.original_audio_path = key
     conv.updated_at = utcnow()
@@ -593,6 +662,28 @@ async def propose_memory_from_message(
     from app.services.memory.extractor import MemoryExtractor
 
     msg, conv, _ = await require_message_member(db, message_id, user.id)
+    # Deduplicate repeated "Save memory" taps by the same user on the same message.
+    existing_src = (
+        await db.execute(
+            select(MemorySource).where(
+                MemorySource.circle_id == conv.circle_id,
+                MemorySource.source_ref_id == msg.id,
+                MemorySource.contributor_id == msg.sender_id,
+            )
+        )
+    ).scalars().first()
+    if existing_src is not None:
+        existing_mem = (
+            await db.execute(
+                select(FamilyMemory).where(
+                    FamilyMemory.source_id == existing_src.id,
+                    FamilyMemory.approval_status == "pending",
+                    FamilyMemory.is_active.is_(True),
+                )
+            )
+        ).scalars().first()
+        if existing_mem is not None:
+            return await _serialize_memory(db, existing_mem)
     transcript = (
         await db.execute(
             select(MessageTranscript)

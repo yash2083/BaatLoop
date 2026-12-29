@@ -1,8 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { MessageCircle, Mic } from "lucide-react";
 import { FamilyAvatarGroup } from "@/components/family/FamilyAvatar";
 import { formatWhen } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { profileQuery } from "@/services/queries";
 import type { Conversation } from "@/types";
 
 export function ConversationListItem({
@@ -12,8 +14,14 @@ export function ConversationListItem({
   conversation: Conversation;
   memberNames: string[];
 }) {
+  const me = useQuery(profileQuery()).data?.id;
   const last = conversation.lastMessage;
-  const unread = conversation.unreadCount > 0;
+  const lastRead =
+    typeof window !== "undefined" && me
+      ? window.localStorage.getItem(`baatloop.read.${me}.${conversation.id}`)
+      : null;
+  const readAlready = Boolean(last && lastRead && new Date(lastRead).getTime() >= new Date(last.createdAt).getTime());
+  const unread = conversation.unreadCount > 0 && !readAlready;
   const Icon = last?.type === "voice" ? Mic : MessageCircle;
   return (
     <Link

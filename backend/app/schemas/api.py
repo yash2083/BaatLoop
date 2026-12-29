@@ -155,6 +155,7 @@ class MessageTranslationOut(CamelModel):
     language_code: str
     language_label: str
     translated_text: str
+    style: str = "natural"
     status: Literal["queued", "ready", "failed"]
     audio_url: str | None = None
     audio_duration_sec: int | None = None
@@ -185,6 +186,9 @@ class ConversationMessageOut(CamelModel):
     reactions: list[ReactionOut] = Field(default_factory=list)
     processing_status: MessageProcessingStatus
     failed_steps: list[FailedStep] = Field(default_factory=list)
+    reply_to_message_id: str | None = None
+    forwarded_from_message_id: str | None = None
+    chain_note: str | None = None
     created_at: str
 
 
@@ -219,6 +223,7 @@ class ConversationCreateIn(CamelModel):
 class TextMessageCreateIn(CamelModel):
     text: str = Field(min_length=1, max_length=4000)
     attachment_name: str | None = Field(default=None, max_length=255)
+    reply_to_message_id: str | None = Field(default=None, max_length=128)
 
     @field_validator("text")
     @classmethod
@@ -522,6 +527,7 @@ class PassSuggestionOut(CamelModel):
 
 class AddParticipantIn(CamelModel):
     user_id: str = Field(min_length=1, max_length=128)
+    note: str | None = Field(default=None, max_length=500)
 
 
 QuestCategory = Literal[

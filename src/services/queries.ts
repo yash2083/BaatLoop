@@ -34,8 +34,9 @@ export const messagesQuery = (conversationId: string) =>
   queryOptions({
     queryKey: ["messages", conversationId],
     queryFn: () => service.listMessages(conversationId),
-    // Poll while any message is still being prepared (swap for Realtime once connected).
-    refetchInterval: (query) => (query.state.data?.some(isProcessing) ? 1200 : false),
+    // Poll faster while processing; keep threads fresh every 5s when tab is visible.
+    refetchInterval: (query) => (query.state.data?.some(isProcessing) ? 1200 : 5000),
+    refetchIntervalInBackground: false,
   });
 
 export const promptQuery = (circleId: string, index: number) =>
@@ -149,7 +150,13 @@ export const learningActivitiesQuery = (circleId: string) =>
   queryOptions({ queryKey: ["learning", circleId], queryFn: () => service.listLearningActivities(circleId) });
 
 export const voiceChainQuery = (conversationId: string) =>
-  queryOptions({ queryKey: ["voice-chain", conversationId], queryFn: () => service.getVoiceChain(conversationId) });
+  queryOptions({
+    queryKey: ["voice-chain", conversationId],
+    queryFn: () => service.getVoiceChain(conversationId),
+    refetchInterval: (query) =>
+      query.state.data?.items?.some((item) => item.processingStatus && PENDING.has(item.processingStatus)) ? 2000 : false,
+    refetchIntervalInBackground: false,
+  });
 
 export const challengePresetsQuery = (circleId: string) =>
   queryOptions({ queryKey: ["challenge-presets", circleId], queryFn: () => service.listChallengePresets(circleId) });

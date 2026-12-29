@@ -323,14 +323,14 @@ export const mockService: BaatLoopService = {
       modelId: "sample",
     };
   },
-  async addConversationParticipant(conversationId, userId) {
+  async addConversationParticipant(conversationId, userId, _note) {
     await delay(200);
     const found = getDb().conversations.find((c) => c.id === conversationId);
     if (!found) throw new Error("Conversation not found");
     if (!found.memberIds.includes(userId)) found.memberIds.push(userId);
     return clone(found);
   },
-  async listMessages(conversationId) {
+  async listMessages(conversationId, _opts) {
     await delay(200);
     const list = getDb().messages[conversationId] ?? [];
     for (const m of list) {
@@ -343,11 +343,18 @@ export const mockService: BaatLoopService = {
       m.sender.id === YOU_ID ? { ...m, sender: { ...m.sender, displayName: me.displayName } } : m,
     );
   },
+  async deleteMessage(messageId) {
+    await delay(120);
+    const db = getDb();
+    for (const key of Object.keys(db.messages)) {
+      db.messages[key] = (db.messages[key] ?? []).filter((m) => m.id !== messageId);
+    }
+  },
   async toggleReaction(_messageId, reaction) {
     await delay(100);
     return [{ emoji: reaction, count: 1, reactedByMe: true }];
   },
-  async sendTextMessage(conversationId, text, attachmentName) {
+  async sendTextMessage(conversationId, text, attachmentName, replyToMessageId) {
     await delay(350);
     const me = profile();
     const message: ConversationMessage = {
@@ -360,6 +367,7 @@ export const mockService: BaatLoopService = {
       sourceLanguage: me.preferredSpokenLanguage,
       translations: [],
       processingStatus: "ready",
+      ...(replyToMessageId ? { replyToMessageId } : {}),
       createdAt: new Date().toISOString(),
     };
     (getDb().messages[conversationId] ??= []).push(message);

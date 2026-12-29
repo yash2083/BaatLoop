@@ -1,4 +1,5 @@
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
@@ -56,6 +57,78 @@ class MessageProcessingService:
         async with get_session_factory()() as session:
             await self._run_pipeline(session, message_id, notify_whatsapp=notify_whatsapp)
 
+    async def process_text_message(self, message_id: str, db: AsyncSession | None = None) -> None:
+        if db is not None:
+            await self._run_text_translation(db, message_id)
+            return
+        async with get_session_factory()() as session:
+            await self._run_text_translation(session, message_id)
+
+    async def _run_text_translation(self, db: AsyncSession, message_id: str) -> None:
+        msg = await db.get(Message, message_id)
+        if msg is None or msg.deleted_at is not None or msg.message_type != "text" or not (msg.text_body or "").strip():
+            return
+        conv = await db.get(Conversation, msg.conversation_id)
+        if conv is None:
+            return
+        targets = await self._recipient_targets(db, conv.circle_id, msg.sender_id, msg.source_language)
+        if not targets:
+            return
+        for target_lang, style, _wants_audio, _speaker in targets:
+            existing_tr = (
+                await db.execute(
+                    select(MessageTranslation).where(
+                        MessageTranslation.message_id == msg.id,
+                        MessageTranslation.recipient_language == target_lang,
+                        MessageTranslation.style == style,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_tr and existing_tr.status == "ready":
+                continue
+            try:
+                await check_credit_reserve(db, self.settings)
+                tr_res = await self.translator.translate(
+                    msg.text_body or "",
+                    source_language=msg.source_language or "en-IN",
+                    target_language=target_lang,
+                    style=style,
+                )
+                if not tr_res.translated_text or not tr_res.translated_text.strip():
+                    continue
+                if existing_tr is None:
+                    db.add(
+                        MessageTranslation(
+                            message_id=msg.id,
+                            recipient_language=target_lang,
+                            translated_text=tr_res.translated_text.strip(),
+                            translation_model=tr_res.model_id,
+                            style=style,
+                            status="ready",
+                        )
+                    )
+                else:
+                    existing_tr.translated_text = tr_res.translated_text.strip()
+                    existing_tr.translation_model = tr_res.model_id
+                    existing_tr.status = "ready"
+                await record_job_run(
+                    db,
+                    job_type="translate",
+                    model_id=tr_res.model_id,
+                    status="ok",
+                    user_id=msg.sender_id,
+                    circle_id=conv.circle_id,
+                    latency_ms=tr_res.latency_ms,
+                    estimated_credits=0.25,
+                    idempotency_key=f"tr:{msg.id}:{target_lang}:{style}",
+                )
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+            except Exception as exc:
+                logger.warning(f"Text auto-translate skipped: {type(exc).__name__}", extra={"action": "text_translate_skip"})
+                await db.rollback()
+
     async def _run_pipeline(self, db: AsyncSession, message_id: str, *, notify_whatsapp: bool = True) -> None:
         msg = await db.get(Message, message_id)
         if msg is None or msg.deleted_at is not None or msg.message_type != "voice":
@@ -84,10 +157,12 @@ class MessageProcessingService:
                     filename=msg.original_audio_path.split("/")[-1],
                     language_hint=msg.source_language,
                 )
+                if not stt_res.text or not stt_res.text.strip():
+                    raise ProviderError("We couldn't hear any clear speech in this recording.", retryable=True)
                 msg.source_language = stt_res.language_code or msg.source_language
                 raw_transcript = MessageTranscript(
                     message_id=msg.id,
-                    transcript_text=stt_res.text,
+                    transcript_text=stt_res.text.strip(),
                     language_code=msg.source_language or "unknown",
                     transcript_kind="raw",
                     provider_model=stt_res.model_id,
@@ -159,18 +234,20 @@ class MessageProcessingService:
                     target_language=target_lang,
                     style=style,
                 )
+                if not tr_res.translated_text or not tr_res.translated_text.strip():
+                    raise ProviderError("Translation returned an empty result.", retryable=True)
                 if existing_tr is None:
                     existing_tr = MessageTranslation(
                         message_id=msg.id,
                         recipient_language=target_lang,
-                        translated_text=tr_res.translated_text,
+                        translated_text=tr_res.translated_text.strip(),
                         translation_model=tr_res.model_id,
                         style=style,
                         status="ready",
                     )
                     db.add(existing_tr)
                 else:
-                    existing_tr.translated_text = tr_res.translated_text
+                    existing_tr.translated_text = tr_res.translated_text.strip()
                     existing_tr.translation_model = tr_res.model_id
                     existing_tr.status = "ready"
                 await record_job_run(
@@ -184,7 +261,21 @@ class MessageProcessingService:
                     estimated_credits=0.25,
                     idempotency_key=f"tr:{msg.id}:{target_lang}:{style}",
                 )
-                await db.commit()
+                try:
+                    await db.commit()
+                except IntegrityError:
+                    await db.rollback()
+                    existing_tr = (
+                        await db.execute(
+                            select(MessageTranslation).where(
+                                MessageTranslation.message_id == msg.id,
+                                MessageTranslation.recipient_language == target_lang,
+                                MessageTranslation.style == style,
+                            )
+                        )
+                    ).scalar_one_or_none()
+                    if existing_tr is None:
+                        continue
                 ready_translations.append(existing_tr)
             except (ProviderError, CreditExhaustedError) as exc:
                 if "translation" not in failed_steps:
@@ -271,7 +362,10 @@ class MessageProcessingService:
                     estimated_credits=0.75,
                     idempotency_key=f"tts:{msg.id}:{target_lang}",
                 )
-                await db.commit()
+                try:
+                    await db.commit()
+                except IntegrityError:
+                    await db.rollback()
             except (ProviderError, CreditExhaustedError) as exc:
                 if "audio" not in failed_steps:
                     failed_steps.append("audio")
@@ -400,6 +494,7 @@ async def serialize_message(
                 language_code=tr.recipient_language,
                 language_label=language_label(tr.recipient_language),
                 translated_text=tr.translated_text,
+                style=tr.style or "natural",
                 status=tr.status,  # type: ignore[arg-type]
                 audio_url=audio_url,
                 audio_duration_sec=av.audio_duration_sec if av else None,
@@ -442,5 +537,8 @@ async def serialize_message(
         reactions=reactions_out,
         processing_status=msg.processing_status,  # type: ignore[arg-type]
         failed_steps=list(msg.failed_steps or []),  # type: ignore[arg-type]
+        reply_to_message_id=msg.reply_to_message_id,
+        forwarded_from_message_id=msg.forwarded_from_message_id,
+        chain_note=msg.chain_note,
         created_at=msg.created_at.isoformat(),
     )

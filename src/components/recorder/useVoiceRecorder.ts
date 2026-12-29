@@ -25,6 +25,7 @@ export function useVoiceRecorder() {
   const timerRef = useRef<number | null>(null);
   const startedAtRef = useRef(0);
   const discardRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const cleanup = useCallback(() => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
@@ -56,7 +57,12 @@ export function useVoiceRecorder() {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      setPhase("denied");
+      if (mountedRef.current) setPhase("denied");
+      return;
+    }
+    // If the dialog closed while waiting for mic permission, stop the stream immediately.
+    if (!mountedRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
       return;
     }
     streamRef.current = stream;
@@ -68,10 +74,10 @@ export function useVoiceRecorder() {
       if (e.data.size > 0) chunks.push(e.data);
     };
     recorder.onstop = () => {
-      const durationSec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+      const durationSec = Math.min(MAX_SECONDS, Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)));
       cleanup();
-      if (discardRef.current) {
-        setPhase("idle");
+      if (discardRef.current || !mountedRef.current) {
+        if (mountedRef.current) setPhase("idle");
         return;
       }
       const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
@@ -129,15 +135,16 @@ export function useVoiceRecorder() {
     setPhase("idle");
   }, []);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       discardRef.current = true;
       const recorder = recorderRef.current;
       if (recorder && recorder.state !== "inactive") recorder.stop();
       cleanup();
-    },
-    [cleanup],
-  );
+    };
+  }, [cleanup]);
 
   return { phase, seconds, levels, recording, start, stop, discard, release, maxSeconds: MAX_SECONDS };
 }

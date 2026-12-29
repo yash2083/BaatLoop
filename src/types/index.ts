@@ -88,6 +88,7 @@ export interface MessageTranslation {
   languageCode: LanguageCode;
   languageLabel: string;
   translatedText: string;
+  style?: string;
   status: "queued" | "ready" | "failed";
   audioUrl?: string | null;
   audioDurationSec?: number | null;
@@ -116,6 +117,9 @@ export interface ConversationMessage {
   reactions?: MessageReaction[];
   processingStatus: MessageProcessingStatus;
   failedSteps?: FailedStep[];
+  replyToMessageId?: string | null;
+  forwardedFromMessageId?: string | null;
+  chainNote?: string | null;
   createdAt: string;
 }
 
@@ -768,6 +772,7 @@ export interface VoiceChainItem {
   chainNote?: string | null;
   addressedToUserId?: string | null;
   addressedToName?: string | null;
+  processingStatus?: MessageProcessingStatus;
   createdAt: string;
 }
 

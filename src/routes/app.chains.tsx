@@ -11,7 +11,7 @@ import {
   Sparkles,
   Square,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AudioPlayer } from "@/components/conversation/AudioPlayer";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
@@ -75,10 +75,31 @@ function ChainsPage() {
   const [replyText, setReplyText] = useState("");
   const [recording, setRecording] = useState(false);
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [recordedSec, setRecordedSec] = useState(0);
   const recRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
   const startRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      const rec = recRef.current;
+      if (rec && rec.state !== "inactive") rec.stop();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    };
+  }, []);
+
+  const discardVoiceReply = () => {
+    if (recordedUrl) URL.revokeObjectURL(recordedUrl);
+    setRecordedUrl(null);
+    setRecordedBlob(null);
+    setRecordedSec(0);
+  };
 
   const otherMembers = (membersQ.data ?? []).filter((m) => !m.isYou);
 
@@ -122,8 +143,7 @@ function ChainsPage() {
     },
     onSuccess: async () => {
       setReplyText("");
-      setRecordedBlob(null);
-      setRecordedSec(0);
+      discardVoiceReply();
       await queryClient.invalidateQueries({ queryKey: ["voice-chain", activeConvId] });
       await queryClient.invalidateQueries({ queryKey: ["messages", activeConvId] });
       await queryClient.invalidateQueries({ queryKey: ["connection-score", circleId] });
@@ -140,6 +160,11 @@ function ChainsPage() {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      streamRef.current = stream;
       const mr = new MediaRecorder(stream);
       chunksRef.current = [];
       mr.ondataavailable = (e) => {
@@ -147,8 +172,15 @@ function ChainsPage() {
       };
       mr.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
-        setRecordedBlob(new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" }));
-        setRecordedSec(Math.max(1, Math.round((Date.now() - startRef.current) / 1000)));
+        streamRef.current = null;
+        if (!mountedRef.current) return;
+        const blob = new Blob(chunksRef.current, { type: mr.mimeType || "audio/webm" });
+        setRecordedBlob(blob);
+        setRecordedUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return URL.createObjectURL(blob);
+        });
+        setRecordedSec(Math.min(180, Math.max(1, Math.round((Date.now() - startRef.current) / 1000))));
       };
       startRef.current = Date.now();
       recRef.current = mr;
@@ -351,6 +383,14 @@ function ChainsPage() {
             value={replyText}
             onChange={(e) => setReplyText(e.target.value)}
           />
+          {recordedUrl && recordedBlob ? (
+            <div className="space-y-2 rounded-xl bg-surface-warm p-3">
+              <AudioPlayer src={recordedUrl} durationSec={recordedSec} label="Preview your voice reply" seed="chain-preview" />
+              <Button type="button" variant="ghost" size="sm" onClick={discardVoiceReply}>
+                Discard recording
+              </Button>
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant={recording ? "destructive" : "outline"} size="sm" onClick={() => void toggleRecording()}>
               {recording ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}

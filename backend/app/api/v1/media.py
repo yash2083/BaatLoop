@@ -18,7 +18,19 @@ async def serve_signed_media(token: str) -> Response:
     data = await storage_service.get_bytes(bucket, path)
     if data is None:
         raise NotFoundError("Media file not found.")
-    media_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
+    ext = path.rsplit(".", 1)[-1].lower() if "." in path else ""
+    if bucket in ("message-audio", "generated-audio"):
+        media_type = {
+            "webm": "audio/webm",
+            "m4a": "audio/mp4",
+            "mp4": "audio/mp4",
+            "ogg": "audio/ogg",
+            "mp3": "audio/mpeg",
+            "wav": "audio/wav",
+            "aac": "audio/aac",
+        }.get(ext) or mimetypes.guess_type(path)[0] or "audio/webm"
+    else:
+        media_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
     return Response(
         content=data,
         media_type=media_type,

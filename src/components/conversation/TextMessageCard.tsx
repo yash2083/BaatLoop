@@ -1,7 +1,8 @@
-import { BookHeart, ChevronDown, Languages, Paperclip, Reply } from "lucide-react";
+import { BookHeart, ChevronDown, Languages, Paperclip, Reply, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FamilyAvatar } from "@/components/family/FamilyAvatar";
+import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { friendlyError } from "@/lib/api/client";
@@ -19,18 +20,23 @@ export function TextMessageCard({
   message,
   viewerLanguage,
   isOwn,
+  canDelete = false,
   playbackSpeed,
   onReply,
+  onDelete,
 }: {
   message: ConversationMessage;
   viewerLanguage: LanguageCode;
   isOwn: boolean;
+  canDelete?: boolean;
   playbackSpeed: number;
   onReply: (message: ConversationMessage) => void;
+  onDelete?: (message: ConversationMessage) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [selectedLang, setSelectedLang] = useState<LanguageCode | null>(null);
   const [flaggedLangs, setFlaggedLangs] = useState<string[]>([]);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const source = languageName(message.sourceLanguage);
   const readyTranslations = message.translations.filter((t) => t.status === "ready");
   const translation =
@@ -99,6 +105,14 @@ export function TextMessageCard({
       </header>
 
       <div className="mt-3 space-y-3">
+        {message.forwardedFromMessageId || message.chainNote ? (
+          <div className="rounded-xl bg-ochre-soft/70 px-3 py-2 text-xs text-ink">
+            {message.forwardedFromMessageId ? <span className="font-semibold">Forwarded message</span> : null}
+            {message.chainNote && message.chainNote !== message.textBody ? (
+              <p className="mt-0.5 text-sm">“{message.chainNote}”</p>
+            ) : null}
+          </div>
+        ) : null}
         <div>
           {translation ? (
             <p className="text-xs font-semibold tracking-wide text-ink-soft uppercase">Original · {source}</p>
@@ -177,12 +191,32 @@ export function TextMessageCard({
           <BookHeart aria-hidden="true" />
           Save memory
         </Button>
+        {canDelete && onDelete ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-11 text-ink-soft hover:text-destructive"
+            onClick={() => setConfirmDelete(true)}
+            aria-label="Delete message"
+          >
+            <Trash2 aria-hidden="true" />
+            Delete
+          </Button>
+        ) : null}
         <ReactionBar
           messageId={message.id}
           conversationId={message.conversationId}
           {...(message.reactions ? { reactions: message.reactions } : {})}
         />
       </footer>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="Delete this message?"
+        description="This removes the message from the conversation for everyone."
+        confirmLabel="Delete"
+        onConfirm={() => onDelete?.(message)}
+      />
     </article>
   );
 }

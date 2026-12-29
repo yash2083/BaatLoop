@@ -9,13 +9,28 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging, request_id_var
-from app.db.session import init_db
+from app.db.session import get_session_factory, init_db
+from app.models.entities import Message
+
+
+async def _recover_stale_messages() -> None:
+    """Mark voice messages stuck mid-processing after a server restart as failed so Retry appears."""
+    from sqlalchemy import update
+
+    async with get_session_factory()() as db:
+        await db.execute(
+            update(Message)
+            .where(Message.processing_status.in_(("queued", "transcribing", "translating", "generating_audio")))
+            .values(processing_status="failed", failed_steps=["transcript", "translation", "audio"])
+        )
+        await db.commit()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     configure_logging()
     await init_db()
+    await _recover_stale_messages()
     yield
 
 

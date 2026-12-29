@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Mic, RotateCcw, Send, Square, Trash2, TriangleAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AudioPlayer } from "@/components/conversation/AudioPlayer";
 import { ConfirmDialog } from "@/components/feedback/ConfirmDialog";
@@ -36,7 +36,31 @@ export function VoiceRecorder({
   const [caption, setCaption] = useState("");
   const [progress, setProgress] = useState(0);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const idempotencyKeyRef = useRef<string | null>(null);
   const target = conversations.find((c) => c.id === conversationId);
+
+  // Assign a single idempotency key per recorded take so retries never create duplicates.
+  useEffect(() => {
+    if (recorder.recording) {
+      idempotencyKeyRef.current =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    } else {
+      idempotencyKeyRef.current = null;
+    }
+  }, [recorder.recording]);
+
+  // Warn before accidentally closing/leaving the page with an unsent take.
+  useEffect(() => {
+    if (recorder.phase !== "preview" && recorder.phase !== "recording") return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [recorder.phase]);
 
   const send = useMutation({
     mutationFn: async () => {
@@ -44,7 +68,12 @@ export function VoiceRecorder({
       setProgress(0);
       return service.sendVoiceMessage(
         conversationId,
-        { blob: recorder.recording.blob, durationSec: recorder.recording.durationSec, caption },
+        {
+          blob: recorder.recording.blob,
+          durationSec: recorder.recording.durationSec,
+          caption,
+          ...(idempotencyKeyRef.current ? { idempotencyKey: idempotencyKeyRef.current } : {}),
+        },
         setProgress,
       );
     },

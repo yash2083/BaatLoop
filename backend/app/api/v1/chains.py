@@ -2,7 +2,7 @@
 
 import json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,6 +23,7 @@ from app.models.entities import (
 from app.schemas.api import CamelModel
 from app.services.access import require_circle_member, require_conversation_member, require_message_member
 from app.services.connection_score import record_connection_event
+from app.services.messages.pipeline import MessageProcessingService
 from app.services.sarvam.chat import ChatModelProvider, strip_json_fence
 from app.services.sarvam.client import check_credit_reserve, record_job_run
 from app.services.storage import storage_service
@@ -100,6 +101,7 @@ async def get_chain(
                 "chainNote": m.chain_note,
                 "addressedToUserId": m.addressed_to_user_id,
                 "addressedToName": addr.display_name if addr else None,
+                "processingStatus": m.processing_status,
                 "createdAt": m.created_at.isoformat(),
             }
         )
@@ -110,6 +112,7 @@ async def get_chain(
 async def forward_message_in_chain(
     message_id: str,
     body: ForwardMessageIn,
+    background_tasks: BackgroundTasks,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
@@ -160,15 +163,18 @@ async def forward_message_in_chain(
             db.add(ConversationMember(conversation_id=target_conv.id, user_id=uid))
 
     # Preserve ONLY the forwarded message's own audio/text + explicit personal note.
+    # Copy the audio file to its own storage object so deleting the original never breaks this copy.
+    pending_states = {"queued", "transcribing", "translating", "generating_audio"}
+    needs_pipeline = src_msg.message_type == "voice" and src_msg.processing_status in pending_states
     forwarded = Message(
         conversation_id=target_conv.id,
         sender_id=user.id,
         message_type=src_msg.message_type if src_msg.message_type in ("voice", "text") else "text",
         text_body=src_msg.text_body,
-        original_audio_path=src_msg.original_audio_path,
+        original_audio_path=None,
         duration_sec=src_msg.duration_sec,
         source_language=src_msg.source_language,
-        processing_status=src_msg.processing_status,
+        processing_status="queued" if needs_pipeline else src_msg.processing_status,
         forwarded_from_message_id=src_msg.id,
         chain_note=body.note_question.strip() or None,
         addressed_to_user_id=recipients[0],
@@ -176,7 +182,23 @@ async def forward_message_in_chain(
     db.add(forwarded)
     await db.flush()
 
-    # Copy transcript of THIS single forwarded message only (no sibling messages touched!).
+    if src_msg.original_audio_path:
+        raw_audio = await storage_service.get_bytes("message-audio", src_msg.original_audio_path)
+        if raw_audio is not None:
+            orig_ext = src_msg.original_audio_path.rsplit(".", 1)[-1].lower() if "." in src_msg.original_audio_path else "webm"
+            copy_key = storage_service.build_key(src_conv.circle_id, forwarded.id, f"forwarded.{orig_ext}")
+            ctype = {
+                "m4a": "audio/mp4",
+                "mp4": "audio/mp4",
+                "ogg": "audio/ogg",
+                "mp3": "audio/mpeg",
+                "wav": "audio/wav",
+                "aac": "audio/aac",
+            }.get(orig_ext, "audio/webm")
+            await storage_service.put_bytes("message-audio", copy_key, raw_audio, ctype)
+            forwarded.original_audio_path = copy_key
+
+    # Copy transcript AND existing ready translations of THIS single forwarded message only.
     tr = (
         await db.execute(
             select(MessageTranscript)
@@ -195,6 +217,25 @@ async def forward_message_in_chain(
                 provider_model=tr.provider_model,
             )
         )
+    src_translations = (
+        await db.execute(
+            select(MessageTranslation).where(
+                MessageTranslation.message_id == src_msg.id,
+                MessageTranslation.status == "ready",
+            )
+        )
+    ).scalars().all()
+    for stl in src_translations:
+        db.add(
+            MessageTranslation(
+                message_id=forwarded.id,
+                recipient_language=stl.recipient_language,
+                translated_text=stl.translated_text,
+                translation_model=stl.translation_model,
+                style=stl.style,
+                status="ready",
+            )
+        )
 
     await record_connection_event(
         db,
@@ -205,6 +246,8 @@ async def forward_message_in_chain(
         verification="verified",
     )
     await db.commit()
+    if needs_pipeline and forwarded.original_audio_path:
+        background_tasks.add_task(MessageProcessingService().process_voice_message, forwarded.id)
     return {
         "conversationId": target_conv.id,
         "messageId": forwarded.id,

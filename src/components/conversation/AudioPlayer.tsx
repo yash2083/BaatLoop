@@ -15,6 +15,15 @@ function bars(seed: string, count: number): number[] {
   });
 }
 
+function stableMediaKey(url: string): string {
+  // Ignore rotating signed URL query tokens so background polling never interrupts playback.
+  if (url.startsWith("demo:") || url.startsWith("blob:")) return url;
+  const qIdx = url.indexOf("?");
+  if (qIdx >= 0) return url.slice(0, qIdx);
+  const signedIdx = url.indexOf("/media/signed/");
+  return signedIdx >= 0 ? url.slice(0, signedIdx + 14) : url;
+}
+
 export function AudioPlayer({
   src,
   durationSec,
@@ -22,6 +31,7 @@ export function AudioPlayer({
   seed,
   speed = 1,
   tone = "brand",
+  onExpired,
 }: {
   /** A real audio URL, or a "demo:" marker for a silent sample in demo mode. */
   src: string;
@@ -31,18 +41,24 @@ export function AudioPlayer({
   seed: string;
   speed?: number;
   tone?: "brand" | "sage";
+  onExpired?: () => void;
 }) {
   const isSample = src.startsWith("demo:");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const refreshedRef = useRef(false);
   const total = Math.max(1, durationSec);
   const shape = useMemo(() => bars(seed, 40), [seed]);
+  const mediaKey = stableMediaKey(src);
 
   useEffect(() => {
     setPlaying(false);
     setPosition(0);
-  }, [src]);
+    setLoadFailed(false);
+    refreshedRef.current = false;
+  }, [mediaKey]);
 
   // Silent sample: advance a clock so the controls behave like the real thing.
   useEffect(() => {
@@ -63,7 +79,7 @@ export function AudioPlayer({
   useEffect(() => {
     const audio = audioRef.current;
     if (audio) audio.playbackRate = speed;
-  }, [speed, src]);
+  }, [speed, mediaKey]);
 
   useEffect(
     () => () => {
@@ -85,7 +101,16 @@ export function AudioPlayer({
     stopCurrent?.();
     stopCurrent = pause;
     setPlaying(true);
-    if (!isSample) void audioRef.current?.play().catch(() => setPlaying(false));
+    setLoadFailed(false);
+    if (!isSample) {
+      void audioRef.current?.play().catch(() => {
+        setPlaying(false);
+        if (!refreshedRef.current && onExpired) {
+          refreshedRef.current = true;
+          onExpired();
+        }
+      });
+    }
   };
 
   const seek = (value: number) => {
@@ -103,6 +128,15 @@ export function AudioPlayer({
           src={src}
           preload="metadata"
           onTimeUpdate={(e) => setPosition(e.currentTarget.currentTime)}
+          onError={() => {
+            setPlaying(false);
+            if (!refreshedRef.current && onExpired) {
+              refreshedRef.current = true;
+              onExpired();
+            } else {
+              setLoadFailed(true);
+            }
+          }}
           onEnded={() => {
             setPlaying(false);
             setPosition(0);
@@ -159,7 +193,7 @@ export function AudioPlayer({
           <span className="tabular">
             {formatDuration(position)} / {formatDuration(total)}
           </span>
-          {isSample ? <span>Sample audio · silent in demo</span> : null}
+          {isSample ? <span>Sample audio · silent in demo</span> : loadFailed ? <span className="text-destructive">Audio link expired — refresh to retry</span> : null}
         </div>
       </div>
     </div>

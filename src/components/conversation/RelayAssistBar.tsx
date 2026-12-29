@@ -39,7 +39,8 @@ export function RelayAssistBar({
   });
 
   const approvePass = useMutation({
-    mutationFn: (userId: string) => service.addConversationParticipant(conversationId, userId),
+    mutationFn: ({ userId, note }: { userId: string; note?: string }) =>
+      service.addConversationParticipant(conversationId, userId, note),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["conversation", conversationId] }),
@@ -157,7 +158,12 @@ export function RelayAssistBar({
                     </Button>
                     <Button
                       disabled={approvePass.isPending}
-                      onClick={() => approvePass.mutate(passData.suggestedMemberId!)}
+                      onClick={() =>
+                        approvePass.mutate({
+                          userId: passData.suggestedMemberId!,
+                          ...(passData.suggestedMessage ? { note: passData.suggestedMessage } : {}),
+                        })
+                      }
                     >
                       {approvePass.isPending ? <Loader2 className="animate-spin" aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
                       Approve & invite

@@ -103,7 +103,7 @@ async def test_voice_relay_dedup_signed_media_and_delete(client):
     upload = await ac.post(
         f"/api/v1/conversations/{conv_id}/messages/voice",
         headers={**auth("meera"), "Idempotency-Key": "voice-1"},
-        files={"audio": ("hello.webm", b"WEBM_AUDIO_BYTES", "audio/webm")},
+        files={"audio": ("hello.webm", b"\x1a\x45\xdf\xa3WEBM_AUDIO_BYTES", "audio/webm")},
         data={"durationSec": "6", "caption": "Morning"},
     )
     assert upload.status_code == 201
@@ -123,7 +123,7 @@ async def test_voice_relay_dedup_signed_media_and_delete(client):
     # Signed media URLs serve private bytes; tampered token is rejected.
     media_res = await ac.get(fetched["originalAudioUrl"])
     assert media_res.status_code == 200
-    assert media_res.content == b"WEBM_AUDIO_BYTES"
+    assert media_res.content == b"\x1a\x45\xdf\xa3WEBM_AUDIO_BYTES"
     assert (await ac.get("/api/v1/media/signed/invalid.token")).status_code == 403
 
     # AI suggestions return drafts and do not create messages.
@@ -148,7 +148,7 @@ async def test_partial_failures_preserve_original_and_completed_stages(client):
     res = await ac.post(
         f"/api/v1/conversations/{conv_id}/messages/voice",
         headers=auth("meera"),
-        files={"audio": ("note.webm", b"AUDIO", "audio/webm")},
+        files={"audio": ("note.webm", b"\x1a\x45\xdf\xa3AUDIO_DATA_BYTES", "audio/webm")},
         data={"durationSec": "5"},
     )
     msg_id = res.json()["id"]
@@ -179,9 +179,9 @@ async def test_stt_failure_keeps_original_audio_playable(client):
     res = await ac.post(
         f"/api/v1/conversations/{conv_id}/messages/voice",
         headers=auth("meera"),
-        files={"audio": ("safe.webm", b"ORIGINAL_SAFE", "audio/webm")},
+        files={"audio": ("safe.webm", b"\x1a\x45\xdf\xa3ORIGINAL_SAFE_BYTES", "audio/webm")},
         data={"durationSec": "4"},
     )
     msg = (await ac.get(f"/api/v1/messages/{res.json()['id']}", headers=auth("arjun"))).json()
     assert msg["processingStatus"] == "failed"
-    assert (await ac.get(msg["originalAudioUrl"])).content == b"ORIGINAL_SAFE"
+    assert (await ac.get(msg["originalAudioUrl"])).content == b"\x1a\x45\xdf\xa3ORIGINAL_SAFE_BYTES"
